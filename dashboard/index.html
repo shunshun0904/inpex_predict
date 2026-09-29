@@ -766,11 +766,12 @@ function render(d) {
   renderScenario(); renderForecast(); renderBacktest(); renderValuation(); renderNotes();
 }
 
+const runKind = ev => ev === "schedule" ? "定期実行" : ev === "workflow_dispatch" || ev === "push" ? "手動実行" : "実行";
 function renderStatus() {
   const d = S.d, ml = d.market_last || {};
   const bits = [
     `データ ${d.range[0]}〜${d.range[1]}（${d.freq_label}・${d.n}${d.unit}）`,
-    `計算 ${jst(d.generated_at)}` + (d.run ? `（自動実行 #${d.run.number}）` : ""),
+    `計算 ${jst(d.generated_at)}` + (d.run ? `（${runKind(d.run.event)} #${d.run.number}）` : ""),
   ];
   if (ok(ml.oil)) bits.push(`${d.oil_name} ${fx(ml.oil)}ドル（${mdStr(ml.oil_date)}）`);
   if (ok(ml.usdjpy)) bits.push(`ドル円 ${fx(ml.usdjpy)}円（${mdStr(ml.usdjpy_date)}）`);
@@ -783,7 +784,7 @@ function renderStatus() {
   const add = t => al.append(h("div", { class: "alert", role: "status", text: t }));
   if (d.synthetic) add("合成データによる動作確認用の表示です。数値は INPEX の実際の株価・財務とは関係ありません。");
   const lr = d.latest_run;
-  if (lr && lr.status && lr.status !== "success") add(`最新の自動実行（#${lr.number}、${jst(lr.finished_at)}）は失敗しました（${lr.status}）。表示しているのは ${jst(d.generated_at)} に計算した結果です。GitHub の Actions タブ、またはブランチ actions-results の run.log で原因を確認できます。`);
+  if (lr && lr.status && lr.status !== "success") add(`最新の${runKind(lr.event)}（#${lr.number}、${jst(lr.finished_at)}）は失敗しました（${lr.status}）。表示しているのは ${jst(d.generated_at)} に計算した結果です。GitHub の Actions タブ、またはブランチ actions-results の run.log で原因を確認できます。`);
   const age = (Date.now() - Date.parse(d.generated_at)) / DAY;
   if (age > 4.5) add(`計算結果が ${Math.floor(age)} 日間更新されていません。自動実行が止まっている可能性があります。`);
 }
@@ -1132,7 +1133,7 @@ function renderNotes() {
   ];
   for (const t of items) ul.append(h("li", { text: t }));
   const lr = d.latest_run;
-  $("#footer").textContent = `データ ID: ${d.generated_at}` + (d.run ? ` / 実行 #${d.run.number}（${d.run.event}, ${d.run.sha}）` : "") + (lr ? ` / 最新の実行 #${lr.number}: ${lr.status}` : "");
+  $("#footer").textContent = `計算 ${d.generated_at}` + (d.run ? ` / ${runKind(d.run.event)} #${d.run.number}（${d.run.sha}）` : "") + (lr ? ` / 最新の実行 #${lr.number}: ${lr.status}` : "");
 }
 
 // ------------------------------------------------------------------ start

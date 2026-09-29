@@ -36,7 +36,7 @@ inpex-predict scenario --oil 80 --usdjpy 150   # 任意の原油・ドル円で�
 - シナリオ計算（原油・ドル円・時点・BPS を指定した理論株価、原油 × ドル円の表）。計算はページ内で `model.predictive_table` と同じ式で行います
 - 予測（50%/90%区間）、アウトオブサンプル検証、PBR・予想PER の推移
 
-データベースへの書き込みは、平日の夜に claude.ai の定期実行（Routine）が行います。ブランチ `actions-results` の `dashboard_data.json` を読み、前回と実行が異なる場合だけデータベースを置き換えます。定期実行は Claude の利用枠を消費します。止める場合は claude.ai の Routine の一覧から削除してください。
+データベースへの書き込みは、claude.ai の定期実行（Routine「INPEX ダッシュボード更新」、平日 21:07 日本時間）が行います。ブランチ `actions-results` の `dashboard_data.json` を読み、データベースにある実行（`latest_run.id`）と異なる場合だけドキュメントを置き換えます。GitHub Actions の開始が 21:07 より遅れた日は、翌営業日の更新で反映されます。定期実行は Claude の利用枠を消費します。止める場合は claude.ai の Routine の一覧から無効化または削除してください。
 
 ページには J-Quants の株価データが表示されるため、リンクを他の人と共有しないでください。
 
