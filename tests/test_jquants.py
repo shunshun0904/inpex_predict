@@ -87,9 +87,30 @@ def test_auto_range_falls_back_to_shorter_windows():
     assert len(session.calls) == 3
 
 
+REAL_V2_MESSAGE = (
+    "Your subscription covers the following dates: 2016-09-29 ~ . "
+    "If you want more data, please check other plans:https://jpx-jquants.com/#dataset"
+)
+
+
 def test_subscription_window_parsing():
     assert subscription_window("covers 2021-10-01 ~ 2026-09-29") == (date(2021, 10, 1), date(2026, 9, 29))
+    assert subscription_window(REAL_V2_MESSAGE) == (date(2016, 9, 29), None)
     assert subscription_window("no dates here") is None
+
+
+def test_open_ended_window_is_clipped_to_requested_end():
+    session = FakeSession(
+        [
+            FakeResponse(400, {"message": REAL_V2_MESSAGE}),
+            FakeResponse(200, {"data": [{"Date": "2016-09-29", "C": 1000, "AdjC": 1000, "AdjFactor": 1}]}),
+        ]
+    )
+    client = JQuantsClient("k", session=session)
+    df = client.daily_bars_auto("1605", end=date(2026, 9, 29))
+    assert len(df) == 1
+    assert session.calls[1]["params"]["from"] == "20160929"
+    assert session.calls[1]["params"]["to"] == "20260929"
 
 
 def test_bars_to_frame_parses_and_sorts():

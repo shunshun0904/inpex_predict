@@ -1,7 +1,7 @@
 # inpex_predict
 
 原油価格（Brent）とドル円から INPEX（1605）の**理論株価**を推定し、**数週間先の株価の予測分布**を出す状態空間モデルです。
-株価・財務は J-Quants API V2、原油・ドル円は FRED から取得します。
+株価・財務は J-Quants API V2、原油・ドル円は FRED（使えない場合は EIA・ECB）から取得します。
 
 - 理論株価と実際の株価の乖離（割高・割安）を、各時点で使えた情報だけで推定します。
 - 原油・ドル円に対する理論株価の弾性（原油が1%動くと理論株価が何%動くか）を、時間とともに変化するものとして推定します。
@@ -22,7 +22,7 @@ inpex-predict scenario --oil 80 --usdjpy 150   # 任意の原油・ドル円で�
 ### GitHub Actions で実行する
 
 1. リポジトリを **Private** にします（J-Quants のデータは公開できないため。公開リポジトリではワークフローがデータ取得前に停止します）。
-2. Settings > Secrets and variables > Actions に、J-Quants の API キーをシークレット `JQUANTS_API` として登録します。
+2. Settings > Secrets and variables > Actions に、J-Quants の API キーをシークレット `JQUANTS_API` として登録します（任意で FRED の API キーを `FRED_API_KEY` として登録）。
 3. Actions タブの「Run model on J-Quants data」を手動実行します（頻度・取得開始日・原油の指標を指定可能）。
 4. 結果は実行ページの Summary に `report.md` が表示され、グラフと CSV は成果物 `inpex-report` からダウンロードできます（保存期間 14 日）。
 
@@ -82,12 +82,13 @@ c_t = φ c_{t−1} + κ_t        理論株価からの乖離（AR(1)、|φ| < 1 
 |---|---|---|
 | 株価 | J-Quants API V2 `/equities/bars/daily` | `AdjC`（分割調整済み終値）、`AdjFactor`（分割係数） |
 | 財務 | J-Quants API V2 `/fins/summary` | `BPS`、`TA`・`EqAR`・`ShOutFY`・`TrShFY`（四半期の BPS 算出）、`FEPS`・`NxFEPS`（会社予想EPS） |
-| 原油 | FRED `DCOILBRENTEU`（`--oil wti` で `DCOILWTICO`） | ドル/バレル（ニューヨーク日付） |
-| ドル円 | FRED `DEXJPUS` | 円/ドル（ニューヨーク正午レート） |
+| 原油 | FRED `DCOILBRENTEU`（`--oil wti` で `DCOILWTICO`）。取得できない場合は EIA の `RBRTEd.xls`（WTI は `RWTCd.xls`） | ドル/バレル（ニューヨーク日付） |
+| ドル円 | FRED `DEXJPUS`。取得できない場合は ECB のユーロ参照レートから算出（円/ユーロ ÷ ドル/ユーロ） | 円/ドル（FRED はニューヨーク正午、ECB は中欧時間 14:10 のレート） |
 
 - J-Quants API V1 は 2026 年 6 月 1 日に提供終了しており、本パッケージは V2（`x-api-key` ヘッダーによる API キー認証）を使います。フィールド名は公式クライアント `jquants-api-client` 2.7.0 の V2 定義に合わせています。
 - **原油の既定を Brent にした理由**: INPEX の業績予想の前提条件が Brent 価格と為替レートで示されていること、また WTI（`DCOILWTICO`）は 2020 年 4 月 20 日に −36.98 ドルとなり対数を取れないことです。
-- FRED は API キー不要ですが、原油・ドル円とも週 1 回程度の更新のため直近 1〜2 週間が欠けることがあります。最新値での理論株価は `scenario` コマンドで計算してください。
+- 取得元は「FRED API（環境変数 `FRED_API_KEY` がある場合）→ FRED の CSV 配布（キー不要）→ EIA・ECB」の順に試し、実際に使った取得元をレポートに記載します。GitHub Actions など一部のクラウド環境からは FRED の CSV 配布が応答しないことが報告されています。FRED の API キー（無料）を登録すれば FRED を優先して使えます。
+- FRED・EIA の原油と FRED のドル円は週 1 回程度の更新のため、直近 1〜2 週間が欠けることがあります。最新値での理論株価は `scenario` コマンドで計算してください。
 
 ### 時点の扱い（先読みの防止）
 

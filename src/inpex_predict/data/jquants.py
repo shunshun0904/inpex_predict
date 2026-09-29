@@ -69,14 +69,20 @@ def _yyyymmdd(d: date | str | pd.Timestamp) -> str:
     return pd.Timestamp(d).strftime("%Y%m%d")
 
 
-def subscription_window(message: str) -> tuple[date, date] | None:
-    """Extract the covered date range from an out-of-plan error message, if it contains one."""
-    found = re.findall(r"(\d{4})-(\d{2})-(\d{2})", message)
-    if len(found) < 2:
+def subscription_window(message: str) -> tuple[date, date | None] | None:
+    """Covered date range named in an out-of-plan error message: (first, last or None).
+
+    J-Quants V2 answers e.g. "Your subscription covers the following dates: 2016-09-29 ~ ."
+    (no end date) when a request starts before the plan's first date.
+    """
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})\s*~\s*(?:(\d{4})-(\d{2})-(\d{2}))?", message)
+    if m is None:
         return None
-    (y1, m1, d1), (y2, m2, d2) = found[0], found[1]
-    lo, hi = date(int(y1), int(m1), int(d1)), date(int(y2), int(m2), int(d2))
-    return (lo, hi) if lo <= hi else None
+    lo = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    hi = date(int(m.group(4)), int(m.group(5)), int(m.group(6))) if m.group(4) else None
+    if hi is not None and hi < lo:
+        return None
+    return lo, hi
 
 
 class JQuantsClient:
@@ -137,7 +143,8 @@ class JQuantsClient:
             window = subscription_window(str(err))
             if window is None:
                 raise JQuantsError(f"{err} {_PLAN_HINT}", status=err.status) from err
-            lo, hi = max(start, window[0]), min(end, window[1])
+            lo = max(start, window[0])
+            hi = end if window[1] is None else min(end, window[1])
             if lo > hi or (lo, hi) == (start, end):
                 raise JQuantsError(f"{err} {_PLAN_HINT}", status=err.status) from err
             log.warning("契約プランの取得可能期間 %s〜%s に合わせて再取得します", lo, hi)

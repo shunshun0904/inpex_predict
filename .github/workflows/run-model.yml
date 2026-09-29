@@ -1,6 +1,7 @@
 name: Run model on J-Quants data
 
-# Manual run only. Needs the repository secret JQUANTS_API (J-Quants API V2 key).
+# Manual run only. Needs the repository secret JQUANTS_API (J-Quants API V2 key);
+# FRED_API_KEY is optional (without it oil / FX come from EIA and the ECB when FRED does not answer).
 # J-Quants data may not be shared publicly, so the job stops before downloading anything
 # unless the repository is private (logs and artifacts of public repositories are public).
 on:
@@ -53,6 +54,7 @@ jobs:
       - name: Fetch data (J-Quants, FRED)
         env:
           JQUANTS_API_KEY: ${{ secrets.JQUANTS_API }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}  # optional
           START: ${{ inputs.start }}
           OIL: ${{ inputs.oil }}
         run: |

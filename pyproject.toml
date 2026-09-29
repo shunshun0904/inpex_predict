@@ -16,6 +16,7 @@ dependencies = [
     "statsmodels>=0.14",
     "matplotlib>=3.7",
     "requests>=2.28",
+    "xlrd>=2.0",  # EIA crude price history (.xls), used when FRED is unreachable
 ]
 
 [project.optional-dependencies]

@@ -62,8 +62,9 @@ def fetch_all(
         raise RuntimeError("J-Quants から株価が取得できませんでした")
     log.info("J-Quants: 財務情報サマリーを取得しています")
     fins = client.fin_summary(code)
-    log.info("FRED: 原油 (%s) とドル円を取得しています", oil)
-    oil_series, fx_series = fetch_market(oil)
+    log.info("原油 (%s) とドル円を取得しています", oil)
+    market = fetch_market(oil)
+    oil_series, fx_series = market.oil, market.usdjpy
 
     prices.assign(Date=prices["Date"].dt.strftime("%Y-%m-%d")).to_csv(data_dir / PRICES_FILE, index=False)
     fins_out = fins.copy()
@@ -79,8 +80,8 @@ def fetch_all(
         "sources": {
             "prices": "J-Quants API V2 /equities/bars/daily",
             "fins": "J-Quants API V2 /fins/summary",
-            "oil": f"FRED {'DCOILBRENTEU' if oil == 'brent' else 'DCOILWTICO'}",
-            "usdjpy": "FRED DEXJPUS",
+            "oil": market.sources["oil"],
+            "usdjpy": market.sources["usdjpy"],
         },
     }
     (data_dir / META_FILE).write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
