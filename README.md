@@ -19,6 +19,13 @@ inpex-predict run                     # 推定・バックテスト → reports/
 inpex-predict scenario --oil 80 --usdjpy 150   # 任意の原油・ドル円での理論株価
 ```
 
+### GitHub Actions で実行する
+
+1. リポジトリを **Private** にします（J-Quants のデータは公開できないため。公開リポジトリではワークフローがデータ取得前に停止します）。
+2. Settings > Secrets and variables > Actions に、J-Quants の API キーをシークレット `JQUANTS_API` として登録します。
+3. Actions タブの「Run model on J-Quants data」を手動実行します（頻度・取得開始日・原油の指標を指定可能）。
+4. 結果は実行ページの Summary に `report.md` が表示され、グラフと CSV は成果物 `inpex-report` からダウンロードできます（保存期間 14 日）。
+
 API キーなしで一連の処理を試す場合は、合成データのデモを実行します（数値は INPEX とは無関係です）。
 
 ```bash

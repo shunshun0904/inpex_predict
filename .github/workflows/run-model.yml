@@ -1,0 +1,89 @@
+name: Run model on J-Quants data
+
+# Manual run only. Needs the repository secret JQUANTS_API (J-Quants API V2 key).
+# J-Quants data may not be shared publicly, so the job stops before downloading anything
+# unless the repository is private (logs and artifacts of public repositories are public).
+on:
+  workflow_dispatch:
+    inputs:
+      freq:
+        description: "データ頻度 (D=日次, W=週次, M=月次)"
+        type: choice
+        options: [W, D, M]
+        default: W
+      start:
+        description: "取得開始日 YYYY-MM-DD（空欄なら契約プランで取得できる最長期間）"
+        required: false
+        default: ""
+      oil:
+        description: "原油の指標"
+        type: choice
+        options: [brent, wti]
+        default: brent
+
+permissions:
+  contents: read
+
+concurrency:
+  group: run-model
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Stop unless the repository is private
+        if: ${{ github.event.repository.private != true }}
+        run: |
+          echo "::error::公開リポジトリのため実行しません。J-Quants のデータがログと成果物から公開されてしまいます。リポジトリを Private にしてから再実行してください。"
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: pip install -e .
+
+      - name: Fetch data (J-Quants, FRED)
+        env:
+          JQUANTS_API_KEY: ${{ secrets.JQUANTS_API }}
+          START: ${{ inputs.start }}
+          OIL: ${{ inputs.oil }}
+        run: |
+          if [ -z "$JQUANTS_API_KEY" ]; then
+            echo "::error::リポジトリのシークレット JQUANTS_API が見つかりません（Settings > Secrets and variables > Actions）"
+            exit 1
+          fi
+          args=(--oil "$OIL")
+          if [ -n "$START" ]; then args+=(--start "$START"); fi
+          inpex-predict fetch "${args[@]}"
+
+      - name: Estimate, backtest and write the report
+        env:
+          FREQ: ${{ inputs.freq }}
+        run: inpex-predict run --freq "$FREQ" --out reports/latest
+
+      - name: Show results
+        if: ${{ always() }}
+        run: |
+          cd reports/latest 2>/dev/null || exit 0
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          echo "===== report.md ====="
+          cat report.md
+          for f in backtest_metrics model_params forecast scenario_grid phi_profile; do
+            if [ -f "$f.csv" ]; then echo "===== $f.csv ====="; cat "$f.csv"; fi
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: inpex-report
+          path: reports/latest
+          retention-days: 14
+          if-no-files-found: ignore
