@@ -32,6 +32,7 @@ GRID = "#e1e0d9"
 BASELINE = "#c3c2b7"
 SERIES_1 = "#2a78d6"
 SERIES_2 = "#eb6834"
+SERIES_3 = "#1baf7a"  # below 3:1 contrast: always paired with a legend entry and a text label
 
 OIL_NAMES = {"brent": "Brent", "wti": "WTI"}
 
@@ -102,11 +103,18 @@ def _legend(ax):
         text.set_color(INK_2)
 
 
-def chart_fair_value(fv: pd.DataFrame, path: Path, oil_name: str):
+def chart_fair_value(fv: pd.DataFrame, path: Path, oil_name: str, longrun: pd.DataFrame | None = None,
+                     longrun_name: str = ""):
     fig, (ax,) = _figure()
     ax.fill_between(fv.index, fv["fair_value_lo90"], fv["fair_value_hi90"], color=SERIES_2, alpha=0.12, linewidth=0,
                     label="Fair value 90% band")
     ax.plot(fv.index, fv["fair_value"], color=SERIES_2, linewidth=1.6, label=f"Fair value ({oil_name}, USD/JPY)")
+    if longrun is not None:
+        ax.plot(longrun.index, longrun["fair_value"], color=SERIES_3, linewidth=1.6,
+                label=f"Long-run fair value ({longrun_name})")
+        last = longrun["fair_value"].dropna()
+        if len(last):
+            ax.annotate(" long-run", (last.index[-1], last.iloc[-1]), color=INK_2, fontsize=8, va="center")
     ax.plot(fv.index, fv["price"], color=SERIES_1, linewidth=1.6, label="Share price")
     _axes(ax, "INPEX share price and fair value (real-time filtered estimate)", "JPY (split-adjusted)")
     _legend(ax)
@@ -211,6 +219,16 @@ def _metrics_md(metrics: pd.DataFrame, kind: str, h: int, unit: str) -> str:
     )
     n = int(m["n"].iloc[0]) if len(m) else 0
     return f"評価件数: {n}\n\n" + _md_table(out)
+
+
+def _longrun_model(result: RunResult) -> str | None:
+    """Best identified constant-level model (by nowcast LPS), unless the selected model already is one."""
+    if result.best.spec.level == "const":
+        return None
+    now = result.metrics[result.metrics["kind"] == "nowcast"].set_index("model")["lps"]
+    names = [n for n, f in result.fitted.items() if f.spec.level == "const" and f.fair_value_identified]
+    names = [n for n in names if n in now.index]
+    return max(names, key=lambda n: now[n]) if names else None
 
 
 def latest_fair_values(result: RunResult) -> pd.DataFrame:
@@ -323,7 +341,14 @@ def write_report(result: RunResult, out_dir: str | Path, *, oil_grid=None, fx_gr
     (out / "model.json").write_text(json.dumps(artifact, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # ---- charts
-    chart_fair_value(fv_rt, out / "fair_value.png", oil_name)
+    longrun_name = _longrun_model(result)
+    chart_fair_value(
+        fv_rt,
+        out / "fair_value.png",
+        oil_name,
+        longrun=result.fitted[longrun_name].fair_value(smoothed=False) if longrun_name else None,
+        longrun_name=longrun_name or "",
+    )
     chart_elasticities(st_sm, out / "elasticities.png", oil_name, best.spec.tvp)
     chart_deviation(fv_rt, best.deviation_sd if best.has_deviation else float("nan"), out / "deviation.png")
     fan = best.forecast(list(range(0, max(horizons) + 1)))
@@ -363,6 +388,15 @@ def write_report(result: RunResult, out_dir: str | Path, *, oil_grid=None, fx_gr
         f"- **最新の理論株価**: {_fmt_yen(last['fair_value'])} 円（90%区間 {_fmt_yen(last['fair_value_lo90'])}〜{_fmt_yen(last['fair_value_hi90'])} 円）"
         f"。実際の株価 {_fmt_yen(last['price'])} 円との乖離は {_fmt(last['deviation_pct'], 1)}%（{_fmt(last['deviation_z'], 2)}σ）。",
     ]
+    if longrun_name:
+        lr = result.fitted[longrun_name]
+        lr_last = lr.fair_value(smoothed=False).iloc[-1]
+        lines.append(
+            f"- **長期の理論株価（参考）**: {_fmt_yen(lr_last['fair_value'])} 円"
+            f"（90%区間 {_fmt_yen(lr_last['fair_value_lo90'])}〜{_fmt_yen(lr_last['fair_value_hi90'])} 円、"
+            f"株価との乖離 {_fmt(lr_last['deviation_pct'], 1)}%）。{model_label(longrun_name)}（`{longrun_name}`）による、"
+            f"評価水準が長期的に一定と仮定した場合の値で、乖離の半減期は {_fmt(lr.half_life, 1)} {unit}です。"
+        )
     if best.has_deviation:
         low, high, low_open, high_open = half_life_interval(result.phi_profile)
         if np.isfinite(low):
