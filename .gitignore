@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+build/
+dist/
+
+# downloaded data and generated reports (repository root only)
+/data/
+/reports/
+
+# credentials
+jquants-api.toml
+.env
