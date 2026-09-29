@@ -127,8 +127,19 @@ def run_pipeline(
         phi_profile=phi_profile,
         excluded=excluded,
         fundamentals=disclosure_table(raw.fins) if has_fins else pd.DataFrame(),
-        meta=dict(raw.meta or {}),
+        meta=dict(raw.meta or {}, market_last=market_last(raw)),
     )
+
+
+def market_last(raw: RawData) -> dict:
+    """Latest oil and USD/JPY observations (New York dated) of the raw series."""
+    out = {}
+    for key, series in (("oil", raw.oil), ("usdjpy", raw.usdjpy)):
+        s = series.dropna()
+        if len(s):
+            out[key] = float(s.iloc[-1])
+            out[f"{key}_date"] = str(pd.Timestamp(s.index[-1]).date())
+    return out
 
 
 def default_grid(last_value: float, rel_step: float, n_side: int = 2, unit: float = 5.0) -> list[float]:

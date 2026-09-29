@@ -3,12 +3,17 @@ name: Run model on J-Quants data
 # Needs the repository secret JQUANTS_API (J-Quants API V2 key);
 # FRED_API_KEY is optional (without it oil / FX come from EIA and the ECB when FRED does not answer).
 # J-Quants data may not be shared publicly, so the job stops before downloading anything
-# unless the repository is private (logs and artifacts of public repositories are public).
+# unless the repository is private (logs and artifacts of public repositories are public),
+# and deletes the branch `actions-results` if it finds the repository public.
 #
-# Start it from the Actions tab (workflow_dispatch) or by pushing any commit to the branch
-# `run-request` (default settings). The report summary, tables, charts and the run log are
-# written to the branch `actions-results`; price series and raw data stay in the artifact only.
+# Runs every weekday evening (schedule), from the Actions tab (workflow_dispatch) or when any
+# commit is pushed to the branch `run-request` (default settings). The report summary, tables,
+# charts, the dashboard data and the run log are written to the branch `actions-results`.
+# dashboard_data.json contains the share price series: the branch must stay private.
 on:
+  schedule:
+    # weekdays 19:47 JST (10:47 UTC); GitHub may start scheduled runs late
+    - cron: "47 10 * * 1-5"
   workflow_dispatch:
     inputs:
       freq:
@@ -29,7 +34,7 @@ on:
     branches: [run-request]
 
 permissions:
-  contents: write  # only to publish the results branch
+  contents: write  # only to publish (or, in a public repository, delete) the results branch
 
 concurrency:
   group: run-model
@@ -40,10 +45,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Stop unless the repository is private
-        if: ${{ github.event.repository.private != true }}
+      # github.event.repository is not part of scheduled events, so the visibility is read from the API
+      - name: Check that the repository is private
+        id: repo
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "::error::公開リポジトリのため実行しません。J-Quants のデータがログと成果物から公開されてしまいます。リポジトリを Private にしてから再実行してください。"
+          visibility=$(gh api "repos/${GITHUB_REPOSITORY}" --jq .visibility)
+          echo "visibility=${visibility}" >> "$GITHUB_OUTPUT"
+          echo "repository visibility: ${visibility}"
+
+      - name: Stop and delete the results branch (repository is not private)
+        if: ${{ steps.repo.outputs.visibility == 'public' || steps.repo.outputs.visibility == 'internal' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "::error::非公開リポジトリではないため実行しません。J-Quants のデータがログと成果物から公開されてしまいます。リポジトリを Private にしてから再実行してください。"
+          if gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/actions-results" 2>/dev/null; then
+            echo "::warning::株価データを含むブランチ actions-results を削除しました。"
+          fi
           exit 1
 
       - uses: actions/checkout@v4
@@ -99,27 +119,53 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      # The branch is rebuilt as a single commit from the previous results plus this run's files,
+      # so a failed run keeps the last good results and only updates run.log, RUN_INFO.txt and
+      # the latest_run field of dashboard_data.json.
       - name: Publish results to the branch actions-results
-        if: ${{ always() && github.event.repository.private == true }}
+        if: ${{ always() && steps.repo.outputs.visibility == 'private' }}
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
         run: |
           out="$RUNNER_TEMP/results"
-          mkdir -p "$out"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git clone -q --depth 1 --branch actions-results "$remote" "$out" 2>/dev/null || mkdir -p "$out"
+          rm -rf "$out/.git"
           cp run.log "$out/" 2>/dev/null || true
-          for f in report.md backtest_metrics.csv model_params.csv forecast.csv scenario_grid.csv phi_profile.csv fundamentals.csv \
-                   latest_fair_values.csv valuation_by_year.csv \
-                   fair_value.png elasticities.png deviation.png forecast.png; do
-            cp "reports/latest/$f" "$out/" 2>/dev/null || true
-          done
-          # oil (EIA / FRED) and USD/JPY (ECB / FRED) are public data; J-Quants data are not copied
-          cp data/oil.csv "$out/market_oil.csv" 2>/dev/null || true
-          cp data/usdjpy.csv "$out/market_usdjpy.csv" 2>/dev/null || true
-          echo "run ${GITHUB_RUN_ID} (${GITHUB_EVENT_NAME}, ${GITHUB_SHA}) $(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$out/RUN_INFO.txt"
+          if [ -f reports/latest/report.md ]; then
+            for f in report.md backtest_metrics.csv model_params.csv forecast.csv scenario_grid.csv phi_profile.csv fundamentals.csv \
+                     latest_fair_values.csv valuation_by_year.csv dashboard_data.json \
+                     fair_value.png elasticities.png deviation.png forecast.png; do
+              cp "reports/latest/$f" "$out/" 2>/dev/null || true
+            done
+            # oil (EIA / FRED) and USD/JPY (ECB / FRED) are public data
+            cp data/oil.csv "$out/market_oil.csv" 2>/dev/null || true
+            cp data/usdjpy.csv "$out/market_usdjpy.csv" 2>/dev/null || true
+          fi
+          finished=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          echo "run ${GITHUB_RUN_ID} #${GITHUB_RUN_NUMBER} (${GITHUB_EVENT_NAME}, ${GITHUB_SHA}) ${JOB_STATUS} ${finished}" > "$out/RUN_INFO.txt"
+          if [ -f "$out/dashboard_data.json" ]; then
+            FINISHED="$finished" python3 - "$out/dashboard_data.json" <<'EOF'
+          import json, os, sys
+          path = sys.argv[1]
+          with open(path, encoding="utf-8") as f:
+              doc = json.load(f)
+          doc["latest_run"] = {
+              "id": os.environ["GITHUB_RUN_ID"],
+              "number": int(os.environ["GITHUB_RUN_NUMBER"]),
+              "event": os.environ["GITHUB_EVENT_NAME"],
+              "status": os.environ["JOB_STATUS"],
+              "finished_at": os.environ["FINISHED"],
+          }
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
+          EOF
+          fi
           cd "$out"
           git init -q
           git checkout -q -b actions-results
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "Results of run ${GITHUB_RUN_ID}"
-          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" actions-results
+            commit -q -m "Results of run ${GITHUB_RUN_ID} (${JOB_STATUS})"
+          git push -q -f "$remote" actions-results

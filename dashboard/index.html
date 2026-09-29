@@ -1,0 +1,1158 @@
+<title>INPEX 理論株価ダッシュボード</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500;600&display=swap">
+<style>
+:root {
+  --bg: #f4f3ee; --panel: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #6b6a64;
+  --line: #e1e0d9; --grid: #e8e7e1; --base: #c3c2b7; --accent: #1f6fc9;
+  --c-price: #2a78d6; --c-fv: #eb6834; --c-lr: #128a60;
+  --band: .14; --band-2: .07;
+  --warn-bg: #fdf1e2; --warn-ink: #6f3b00; --warn-line: #efc58f;
+  --shadow: 0 1px 2px rgba(20, 20, 18, .06), 0 4px 16px rgba(20, 20, 18, .06);
+  --sans: "IBM Plex Sans JP", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f0f0e; --panel: #161615; --ink: #ecebe6; --ink-2: #a8a69e; --muted: #8a887f;
+    --line: #2b2a27; --grid: #232320; --base: #3d3c38; --accent: #6aa6f2;
+    --c-price: #5d9cf0; --c-fv: #f0864f; --c-lr: #35c08d;
+    --band: .22; --band-2: .11;
+    --warn-bg: #2a1f12; --warn-ink: #f3c68f; --warn-line: #5a4020;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 16px rgba(0, 0, 0, .3);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f0f0e; --panel: #161615; --ink: #ecebe6; --ink-2: #a8a69e; --muted: #8a887f;
+  --line: #2b2a27; --grid: #232320; --base: #3d3c38; --accent: #6aa6f2;
+  --c-price: #5d9cf0; --c-fv: #f0864f; --c-lr: #35c08d;
+  --band: .22; --band-2: .11;
+  --warn-bg: #2a1f12; --warn-ink: #f3c68f; --warn-line: #5a4020;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 16px rgba(0, 0, 0, .3);
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.7 var(--sans); }
+.wrap { max-width: 1080px; margin: 0 auto; padding-inline: 16px; padding-block: 20px 56px; }
+h1, h2, h3 { text-wrap: balance; margin: 0; font-weight: 600; line-height: 1.35; }
+h1 { font-size: 22px; letter-spacing: .01em; }
+h1 .code { font-family: var(--mono); font-weight: 500; color: var(--ink-2); font-size: 16px; margin-left: .35em; }
+h2 { font-size: 18px; }
+h3 { font-size: 15px; }
+p { margin: 0; max-width: 68ch; }
+.lead { color: var(--ink-2); font-size: 13px; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+a { color: var(--accent); }
+
+header.top { display: grid; gap: 6px; padding-bottom: 14px; }
+.status { color: var(--ink-2); font-size: 12.5px; line-height: 1.6; }
+.status span + span::before { content: "·"; margin: 0 .5em; color: var(--muted); }
+
+.alerts { display: grid; gap: 8px; margin-bottom: 14px; }
+.alert { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-line); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+
+.state { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 28px 20px; display: grid; gap: 8px; }
+.state h2 { font-size: 16px; }
+.state p { color: var(--ink-2); font-size: 14px; }
+
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.figures { display: flex; flex-wrap: wrap; gap: 8px; }
+.fig { flex: 1 1 150px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 14px; display: grid; gap: 2px; align-content: start; min-width: 0; }
+.fig .k { font-size: 12px; color: var(--ink-2); letter-spacing: .02em; }
+.fig .v { font-family: var(--mono); font-size: 26px; font-weight: 500; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fig .v.sm { font-size: 21px; padding-block: 2px; }
+.fig .v small { font-family: var(--sans); font-size: 13px; font-weight: 400; color: var(--ink-2); margin-left: 2px; }
+.fig .s { font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+.fig .key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.fig .key.dash { background: none !important; border-top: 3px dashed; height: 0; }
+
+.points { margin: 14px 0 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: 14px; }
+.points li { max-width: 72ch; }
+
+nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); margin: 18px -16px 0; padding: 8px 16px; border-bottom: 1px solid var(--line); overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+nav.toc a { display: inline-block; color: var(--ink-2); text-decoration: none; font-size: 13px; padding: 4px 10px; border-radius: 999px; }
+nav.toc a:hover, nav.toc a:focus-visible { background: var(--panel); color: var(--ink); }
+
+section.sec { padding-block: 28px 8px; display: grid; gap: 14px; scroll-margin-top: 52px; }
+.sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+.sec-head > div:not(.seg) { display: grid; gap: 4px; min-width: 0; flex: 1 1 320px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 14px 10px; display: grid; gap: 10px; min-width: 0; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.panel-head h3 { font-size: 14px; }
+
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); flex-wrap: wrap; max-width: 100%; }
+.field > .seg { justify-self: start; }
+.seg button { font: inherit; font-size: 12.5px; color: var(--ink-2); background: transparent; border: 0; padding: 5px 10px; cursor: pointer; min-height: 30px; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
+.seg button:focus-visible, .legend button:focus-visible, .chart:focus-visible, details summary:focus-visible, .mx button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.chart { position: relative; outline: none; border-radius: 6px; }
+.chart svg { display: block; width: 100%; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 6px; }
+.legend button { font: inherit; font-size: 12.5px; color: var(--ink); background: none; border: 0; padding: 2px 0; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.legend button[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+.legend svg { width: 22px; height: 10px; flex: none; }
+.tip { position: absolute; top: 30px; z-index: 3; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); padding: 7px 9px; font-size: 12px; line-height: 1.55; min-width: 150px; }
+.tip .d { font-weight: 600; margin-bottom: 2px; }
+.tip .r { display: grid; grid-template-columns: 12px 1fr auto; gap: 6px; align-items: center; }
+.tip .r i { width: 10px; height: 3px; border-radius: 2px; }
+.tip .r b { font-family: var(--mono); font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
+.note { font-size: 12.5px; color: var(--ink-2); max-width: 76ch; }
+
+svg text { font-family: var(--sans); }
+.ax text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.gridline { stroke: var(--grid); stroke-width: 1; }
+.baseline { stroke: var(--base); stroke-width: 1; }
+.zero { stroke: var(--base); stroke-width: 1.2; }
+.endlab text { fill: var(--ink-2); font-size: 11px; }
+.hb1 { fill: var(--muted); fill-opacity: .12; }
+.hb2 { fill: var(--muted); fill-opacity: .07; }
+.hblab { fill: var(--muted); font-size: 10.5px; }
+.cursor { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 3 3; }
+.fut { fill: var(--ink-2); fill-opacity: .04; }
+.futlab { fill: var(--muted); font-size: 10.5px; }
+.s-price { stroke: var(--c-price); } .f-price { fill: var(--c-price); } .k-price { background: var(--c-price); color: var(--c-price); }
+.s-fv { stroke: var(--c-fv); } .f-fv { fill: var(--c-fv); } .k-fv { background: var(--c-fv); color: var(--c-fv); }
+.s-lr { stroke: var(--c-lr); } .f-lr { fill: var(--c-lr); } .k-lr { background: var(--c-lr); color: var(--c-lr); }
+path.line { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+path.band { stroke: none; fill-opacity: var(--band); }
+path.band.b2 { fill-opacity: var(--band-2); }
+circle.dot { stroke: var(--panel); stroke-width: 1.5; }
+
+details.tbl { font-size: 13px; }
+details.tbl summary { cursor: pointer; color: var(--ink-2); font-size: 12.5px; padding: 4px 0; width: max-content; }
+.tbl-wrap { overflow-x: auto; max-height: 360px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 6px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+th, td { padding: 6px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; }
+thead th { position: sticky; top: 0; background: var(--panel); color: var(--ink-2); font-weight: 500; font-size: 12px; z-index: 1; }
+td .sub { color: var(--muted); font-size: 11px; margin-left: 4px; }
+tr.hl td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.tag { display: inline-block; font-size: 10.5px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-2); margin-left: 6px; vertical-align: 1px; }
+.tag.ok { border-color: color-mix(in srgb, var(--c-lr) 55%, transparent); color: var(--ink); }
+.plain-table { border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; }
+.plain-table td.model, .plain-table th.model { white-space: normal; min-width: 180px; text-align: left; }
+
+/* scenario */
+.scen { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+@media (min-width: 820px) { .scen { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); } }
+.fields { display: grid; gap: 12px; }
+.field { display: grid; gap: 4px; }
+.field label, .field .lab { font-size: 12.5px; color: var(--ink-2); }
+.field .row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: center; }
+.field input[type="number"] { font: 500 15px var(--mono); width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.field input[type="range"] { width: 100%; accent-color: var(--accent); }
+.field .hint { font-size: 11.5px; color: var(--muted); }
+.field button.reset { font: inherit; font-size: 12px; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; justify-self: start; }
+.out { display: grid; gap: 10px; align-content: start; }
+.out .big { font-family: var(--mono); font-size: 34px; font-weight: 500; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.out .big small { font-family: var(--sans); font-size: 14px; color: var(--ink-2); font-weight: 400; margin-left: 2px; }
+.out dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 13.5px; }
+.out dt { color: var(--ink-2); }
+.out dd { margin: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.mx-wrap { overflow-x: auto; }
+table.mx { table-layout: fixed; width: 100%; min-width: 300px; }
+table.mx caption { caption-side: top; text-align: left; font-size: 12px; color: var(--ink-2); padding-bottom: 6px; }
+table.mx th, table.mx td { padding: 0; text-align: center; border: 1px solid var(--panel); }
+table.mx th:first-child { width: 48px; }
+table.mx thead th { position: static; padding: 4px 2px; font-family: var(--mono); font-size: 11.5px; }
+table.mx tbody th { padding: 4px 6px 4px 0; font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); font-weight: 500; text-align: right; background: var(--panel); }
+.mx button { font: 500 12.5px var(--mono); color: var(--ink); background: transparent; border: 0; width: 100%; padding: 7px 0; cursor: pointer; font-variant-numeric: tabular-nums; }
+.mx td.cur button { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 2px; }
+.mx-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); align-items: center; }
+.mx-legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+.eq { overflow-x: auto; padding: 6px 0; font-size: 16px; display: grid; gap: 10px; }
+.eq math { font-size: 1.05em; display: block; line-height: 1.6; }
+ul.notes { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: 13.5px; color: var(--ink-2); }
+ul.notes li { max-width: 76ch; }
+footer { margin-top: 28px; font-size: 12px; color: var(--muted); }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <h1>INPEX 理論株価ダッシュボード<span class="code">1605</span></h1>
+    <div class="status" id="status">原油（Brent）とドル円から推定した理論株価・弾性・予測</div>
+  </header>
+
+  <div class="alerts" id="alerts"></div>
+
+  <div id="state" class="state">
+    <h2 id="state-title">データを読み込んでいます</h2>
+    <p id="state-text">データベースに接続しています。</p>
+  </div>
+
+  <main id="main" hidden>
+    <section aria-labelledby="h-summary" style="display:grid; gap:12px">
+      <h2 id="h-summary" class="sr">結論</h2>
+      <div class="figures" id="figures"></div>
+      <ul class="points" id="points"></ul>
+    </section>
+
+    <nav class="toc" aria-label="セクション">
+      <a href="#history">株価と理論株価</a><a href="#beta">弾性</a><a href="#scenario">シナリオ</a><a href="#forecast">予測</a><a href="#backtest">検証</a><a href="#valuation">バリュエーション</a><a href="#model">モデル</a>
+    </nav>
+
+    <section class="sec" id="history" aria-labelledby="h-history">
+      <div class="sec-head">
+        <div>
+          <h2 id="h-history">株価と理論株価の推移</h2>
+          <p class="lead">各時点までのデータだけを使ったリアルタイム推定（カルマンフィルタ）。帯は理論株価の90%区間。</p>
+        </div>
+        <div class="seg" data-period-for="history" role="group" aria-label="期間"></div>
+      </div>
+      <div class="panel">
+        <div id="chart-price"></div>
+        <details class="tbl"><summary>表で見る</summary><div class="tbl-wrap"><table id="tbl-price"></table></div></details>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h3>株価と理論株価の乖離率</h3>
+          <div class="seg" id="seg-dev" role="group" aria-label="モデル"></div>
+        </div>
+        <div id="chart-dev"></div>
+        <p class="note" id="note-dev"></p>
+      </div>
+    </section>
+
+    <section class="sec" id="beta" aria-labelledby="h-beta">
+      <div class="sec-head">
+        <div>
+          <h2 id="h-beta">原油・ドル円の弾性の推移</h2>
+          <p class="lead" id="lead-beta"></p>
+        </div>
+        <div class="seg" data-period-for="beta" role="group" aria-label="期間"></div>
+      </div>
+      <div class="panel">
+        <h3 id="h-beta-oil">原油の弾性</h3>
+        <div id="chart-beta-oil"></div>
+      </div>
+      <div class="panel">
+        <h3>ドル円の弾性</h3>
+        <div id="chart-beta-fx"></div>
+        <details class="tbl"><summary>表で見る</summary><div class="tbl-wrap"><table id="tbl-beta"></table></div></details>
+      </div>
+    </section>
+
+    <section class="sec" id="scenario" aria-labelledby="h-scenario">
+      <div class="sec-head">
+        <div>
+          <h2 id="h-scenario">シナリオ計算</h2>
+          <p class="lead" id="lead-scenario"></p>
+        </div>
+      </div>
+      <div class="panel scen">
+        <div class="fields">
+          <div class="field" id="f-model">
+            <span class="lab">モデル</span>
+            <div class="seg" id="seg-scen-model" role="group" aria-label="モデル"></div>
+          </div>
+          <div class="field">
+            <label for="in-oil" id="lab-oil">原油（ドル/バレル）</label>
+            <div class="row"><input type="number" id="in-oil" min="10" max="300" step="any" inputmode="decimal"><input type="range" id="rg-oil" min="30" max="170" step="0.5" aria-labelledby="lab-oil"></div>
+            <button type="button" class="reset" id="reset-oil"></button>
+          </div>
+          <div class="field">
+            <label for="in-fx" id="lab-fx">ドル円（円/ドル）</label>
+            <div class="row"><input type="number" id="in-fx" min="60" max="300" step="any" inputmode="decimal"><input type="range" id="rg-fx" min="100" max="200" step="0.5" aria-labelledby="lab-fx"></div>
+            <button type="button" class="reset" id="reset-fx"></button>
+          </div>
+          <div class="field" id="f-anchor" hidden>
+            <label for="in-anchor" id="lab-anchor">BPS（円）</label>
+            <div class="row"><input type="number" id="in-anchor" min="1" step="any" inputmode="decimal"><span class="hint" id="hint-anchor"></span></div>
+            <button type="button" class="reset" id="reset-anchor"></button>
+          </div>
+          <div class="field">
+            <span class="lab">時点</span>
+            <div class="seg" id="seg-h" role="group" aria-label="時点"></div>
+          </div>
+        </div>
+        <div class="out" aria-live="polite">
+          <div>
+            <div class="lead">理論株価</div>
+            <div class="big" id="o-fv">–</div>
+            <div class="note" id="o-fv-sub"></div>
+          </div>
+          <dl id="o-dl"></dl>
+          <p class="note" id="o-note"></p>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h3 id="h-mx">原油 × ドル円の理論株価（円）</h3>
+          <div class="mx-legend" id="mx-legend"></div>
+        </div>
+        <div class="mx-wrap"><table class="mx" id="mx"></table></div>
+        <p class="note">セルを押すと、その値を上の入力欄に反映します。枠線は入力値に最も近いセル。</p>
+      </div>
+    </section>
+
+    <section class="sec" id="forecast" aria-labelledby="h-forecast">
+      <div class="sec-head">
+        <div>
+          <h2 id="h-forecast">予測</h2>
+          <p class="lead">原油・ドル円は現在値からのランダムウォーク（将来値は未知）と仮定した株価の予測分布。</p>
+        </div>
+        <div class="seg" id="seg-fc" role="group" aria-label="モデル"></div>
+      </div>
+      <div class="panel">
+        <div id="chart-fc"></div>
+        <div class="plain-table"><table id="tbl-fc"></table></div>
+        <p class="note" id="note-fc"></p>
+      </div>
+    </section>
+
+    <section class="sec" id="backtest" aria-labelledby="h-backtest">
+      <div class="sec-head">
+        <div>
+          <h2 id="h-backtest">検証（アウトオブサンプル）</h2>
+          <p class="lead" id="lead-backtest"></p>
+        </div>
+      </div>
+      <div class="panel">
+        <p id="verdict"></p>
+        <div class="plain-table"><table id="tbl-bt"></table></div>
+        <ul class="notes">
+          <li>RMSE/RW: 対数株価の予測誤差（RMSE）のランダムウォーク（前期の株価をそのまま予測値とする）に対する比。1未満ならランダムウォークより誤差が小さい。</li>
+          <li>p: ランダムウォークと誤差に差がないという帰無仮説の Diebold–Mariano 検定（HLN補正）の p 値。「有意」は比が1未満かつ p &lt; 0.05。</li>
+          <li>ナウキャスト: 前期までの情報と当期の原油・ドル円から当期の株価を推定。予測: 原油・ドル円の将来値も未知として h 期先を予測。</li>
+          <li>90%的中率: ナウキャストの90%予測区間に実績が入った割合（90%に近いほど区間の幅が適切）。</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="sec" id="valuation" aria-labelledby="h-valuation">
+      <div class="sec-head">
+        <div>
+          <h2 id="h-valuation">バリュエーションの推移</h2>
+          <p class="lead">PBR = 株価 ÷ BPS、予想PER = 株価 ÷ 会社予想EPS。いずれも開示日の翌営業日から使える値で計算。</p>
+        </div>
+        <div class="seg" data-period-for="valuation" role="group" aria-label="期間"></div>
+      </div>
+      <div class="panel">
+        <h3>PBR（倍）</h3>
+        <div id="chart-pbr"></div>
+      </div>
+      <div class="panel">
+        <h3>予想PER（倍、対数目盛）</h3>
+        <div id="chart-per"></div>
+        <p class="note">予想EPSが負または未開示の期間は表示していません。予想EPSの大きな変動がそのままPERの変動になります。</p>
+      </div>
+      <div class="plain-table"><table id="tbl-val"></table></div>
+    </section>
+
+    <section class="sec" id="model" aria-labelledby="h-model">
+      <div class="sec-head"><div><h2 id="h-model">モデルと注意事項</h2></div></div>
+      <div class="panel">
+        <div class="eq" aria-label="観測方程式">
+          <math display="block"><mrow><mi>log</mi><mo>&#x2061;</mo><msub><mi>P</mi><mi>t</mi></msub><mo>=</mo><msub><mi>a</mi><mi>t</mi></msub><mo>+</mo><msub><mi>&#x3bc;</mi><mi>t</mi></msub><mo>+</mo><msub><mi>&#x3b2;</mi><mrow><mtext>oil</mtext><mo>,</mo><mi>t</mi></mrow></msub><mo stretchy="false">(</mo><mi>log</mi><mo>&#x2061;</mo><msub><mi>O</mi><mi>t</mi></msub><mo>&#x2212;</mo><mover><mi>o</mi><mo>&#xaf;</mo></mover><mo stretchy="false">)</mo><mo>+</mo><msub><mi>&#x3b2;</mi><mrow><mtext>fx</mtext><mo>,</mo><mi>t</mi></mrow></msub><mo stretchy="false">(</mo><mi>log</mi><mo>&#x2061;</mo><msub><mi>F</mi><mi>t</mi></msub><mo>&#x2212;</mo><mover><mi>f</mi><mo>&#xaf;</mo></mover><mo stretchy="false">)</mo><mo>+</mo><msub><mi>c</mi><mi>t</mi></msub></mrow></math>
+          <math display="block"><mrow><msub><mi>&#x3bc;</mi><mi>t</mi></msub><mo>=</mo><msub><mi>&#x3bc;</mi><mrow><mi>t</mi><mo>&#x2212;</mo><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>&#x3b7;</mi><mi>t</mi></msub><mo separator="true">,</mo><mspace width="1em"></mspace><msub><mi>&#x3b2;</mi><mi>t</mi></msub><mo>=</mo><msub><mi>&#x3b2;</mi><mrow><mi>t</mi><mo>&#x2212;</mo><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>&#x3b6;</mi><mi>t</mi></msub><mo separator="true">,</mo><mspace width="1em"></mspace><msub><mi>c</mi><mi>t</mi></msub><mo>=</mo><mi>&#x3c6;</mi><msub><mi>c</mi><mrow><mi>t</mi><mo>&#x2212;</mo><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>&#x3ba;</mi><mi>t</mi></msub></mrow></math>
+          <math display="block"><mrow><mtext>理論株価</mtext><mo>=</mo><mi>exp</mi><mo>&#x2061;</mo><mo stretchy="false">(</mo><msub><mi>a</mi><mi>t</mi></msub><mo>+</mo><msub><mi>&#x3bc;</mi><mi>t</mi></msub><mo>+</mo><msubsup><mi>&#x3b2;</mi><mi>t</mi><mo>&#x2032;</mo></msubsup><mo stretchy="false">(</mo><msub><mi>x</mi><mi>t</mi></msub><mo>&#x2212;</mo><mover><mi>x</mi><mo>&#xaf;</mo></mover><mo stretchy="false">)</mo><mo stretchy="false">)</mo><mo separator="true">,</mo><mspace width="1em"></mspace><mtext>半減期</mtext><mo>=</mo><mfrac><mrow><mi>ln</mi><mo>&#x2061;</mo><mn>0.5</mn></mrow><mrow><mi>ln</mi><mo>&#x2061;</mo><mi>&#x3c6;</mi></mrow></mfrac></mrow></math>
+        </div>
+        <ul class="notes" id="model-notes">
+          <li><i>P</i> は株価、<i>O</i> は原油価格、<i>F</i> はドル円。<i>a</i> はアンカー（0、log BPS、log 予想EPS のいずれか）、μ は評価水準（ランダムウォーク、または一定）、β は弾性（時変または固定）、<i>c</i> は理論株価からの乖離（AR(1)）。</li>
+          <li>パラメータは各ノイズの分散と φ で、カルマンフィルタによる最尤法で推定しています。μ と β は散漫初期化、<i>c</i> は定常分布で初期化。</li>
+          <li>候補モデル（アンカー × 水準 × 弾性）を、拡大ウィンドウのアウトオブサンプル検証（ナウキャストの対数予測密度）で比較して選んでいます。乖離の半減期が2.5年以上で平均回帰するとは言えないモデルは、理論株価を識別できないため選択から除外しています。</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>データと注意事項</h3>
+        <ul class="notes" id="data-notes"></ul>
+      </div>
+    </section>
+
+    <footer id="footer"></footer>
+  </main>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+// ------------------------------------------------------------------ helpers
+const $ = (s, r = document) => r.querySelector(s);
+const SVGNS = "http://www.w3.org/2000/svg";
+const DAY = 864e5;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("inpex-dash:" + k); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("inpex-dash:" + k, v); } catch (e) { /* storage unavailable */ } },
+};
+const ok = v => v != null && Number.isFinite(v);
+const yen = v => ok(v) ? Math.round(v).toLocaleString("ja-JP") : "–";
+const fx = (v, d = 2) => ok(v) ? v.toFixed(d) : "–";
+const signed = (v, d = 1, unit = "%") => ok(v) ? (v > 0 ? "+" : v < 0 ? "−" : "±") + Math.abs(v).toFixed(d) + unit : "–";
+const pval = p => ok(p) ? (p < 0.001 ? "<0.001" : p.toFixed(3)) : "–";
+const parseDay = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+const dayStr = t => { const d = new Date(t); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`; };
+const mdStr = s => s ? `${+s.slice(5, 7)}/${+s.slice(8, 10)}` : "";
+const jst = iso => {
+  try {
+    return new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+  } catch (e) { return iso; }
+};
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v; else if (k === "text") e.textContent = v; else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids) if (kid != null) e.append(kid);
+  return e;
+}
+function s(tag, attrs, parent) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) if (v != null) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function lowerBound(a, t) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < t) lo = m + 1; else hi = m; } return lo; }
+
+// ------------------------------------------------------------------ scales
+function niceStep(span, count) {
+  const raw = span / Math.max(count, 1);
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const n = raw / mag;
+  return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * mag;
+}
+const decimals = step => step && step < 1 ? Math.min(4, Math.ceil(-Math.log10(step) - 1e-9)) : 0;
+function linearAxis(lo, hi, count) {
+  if (!(hi > lo)) { const pad = Math.abs(lo) * 0.05 || 1; lo -= pad; hi += pad; }
+  const step = niceStep(hi - lo, count);
+  const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step;
+  const ticks = [];
+  for (let v = a; v <= b + step * 1e-6; v += step) ticks.push(Math.abs(v) < step * 1e-9 ? 0 : +v.toPrecision(12));
+  return { lo: a, hi: b, ticks, step };
+}
+function logAxis(lo, hi) {
+  lo = Math.max(lo, 1e-6);
+  const cands = [];
+  for (let e = Math.floor(Math.log10(lo)) - 1; e <= Math.ceil(Math.log10(hi)) + 1; e++) for (const m of [1, 2, 5]) cands.push(m * Math.pow(10, e));
+  let a = Math.max(...cands.filter(v => v <= lo)), b = Math.min(...cands.filter(v => v >= hi));
+  let ticks = cands.filter(v => v >= a && v <= b);
+  if (ticks.length > 7) ticks = ticks.filter(v => /^[15]/.test(String(v)));
+  return { lo: a, hi: b, ticks };
+}
+function timeTicks(t0, t1, width) {
+  const months = (t1 - t0) / (30.44 * DAY);
+  const maxLabels = Math.max(2, Math.floor(width / 70));
+  const step = [1, 2, 3, 6, 12, 24, 36, 60, 120].find(m => months / m <= maxLabels) || 120;
+  const d0 = new Date(t0);
+  let y = d0.getUTCFullYear(), m = d0.getUTCMonth() + 1;
+  if (step >= 12) { y += 1; m = 0; while (y % (step / 12)) y++; } else { m = Math.ceil(m / step) * step; }
+  const out = [];
+  for (let i = 0; i < 200; i++) {
+    const t = Date.UTC(y + Math.floor(m / 12), m % 12, 1);
+    if (t > t1) break;
+    if (t >= t0) out.push({ t, label: step >= 12 || m % 12 === 0 ? String(y + Math.floor(m / 12)) : `${(m % 12) + 1}月` });
+    m += step;
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ chart
+// A line chart with bands, horizontal reference bands, end labels, a legend that toggles
+// series, and a hover / touch / keyboard read-out. Colors come from the theme tokens.
+function makeChart(host) {
+  host.classList.add("chart");
+  host.tabIndex = 0;
+  const legend = h("div", { class: "legend" });
+  const svg = s("svg", { role: "img" });
+  const tip = h("div", { class: "tip", hidden: true });
+  host.append(legend, svg, tip);
+  const off = new Set();
+  let o = null, g = null, cur = -1, lastW = 0;
+
+  function set(opts) { o = opts; buildLegend(); draw(); }
+  function buildLegend() {
+    legend.textContent = "";
+    legend.hidden = !o.legend;
+    if (!o.legend) return;
+    for (const sr of o.series) {
+      if (sr.legend === false) continue;
+      const key = s("svg", { viewBox: "0 0 22 10", "aria-hidden": "true" });
+      if (o.bands.some(b => b.of === sr.id)) s("rect", { x: 0, y: 1, width: 22, height: 8, rx: 2, class: `f-${sr.color}`, "fill-opacity": .18 }, key);
+      s("path", { d: "M1 5H21", class: `line s-${sr.color}`, "stroke-width": 2.2, "stroke-dasharray": sr.dash || null }, key);
+      const b = h("button", { type: "button", "aria-pressed": off.has(sr.id) ? "false" : "true" }, key, sr.label);
+      if (sr.toggle === false) { b.disabled = true; b.style.cursor = "default"; }
+      b.addEventListener("click", () => { off.has(sr.id) ? off.delete(sr.id) : off.add(sr.id); buildLegend(); draw(); });
+      legend.append(b);
+    }
+  }
+  function draw() {
+    if (!o) return;
+    const W = Math.max(280, Math.round(host.clientWidth || 320));
+    lastW = W;
+    const H = o.height || (W < 520 ? 210 : 260);
+    const endLab = o.series.some(sr => sr.end) && W >= 300;
+    const m = { l: o.padLeft || 46, r: endLab ? 58 : 14, t: 10, b: 22 };
+    const iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const x = o.x;
+    let i0 = 0, i1 = x.length - 1;
+    if (o.range) { i0 = Math.min(lowerBound(x, o.range[0]), i1); }
+    const vis = o.series.filter(sr => !off.has(sr.id));
+    const bands = o.bands.filter(b => !off.has(b.of));
+    let lo = Infinity, hi = -Infinity;
+    const take = v => { if (ok(v) && (!o.log || v > 0)) { if (v < lo) lo = v; if (v > hi) hi = v; } };
+    for (let i = i0; i <= i1; i++) { for (const sr of vis) take(sr.values[i]); for (const b of bands) { take(b.lo[i]); take(b.hi[i]); } }
+    for (const v of o.yInclude || []) take(v);
+    if (!Number.isFinite(lo)) { lo = 0; hi = 1; }
+    const ax = o.log ? logAxis(lo, hi) : linearAxis(lo - (hi - lo) * 0.04, hi + (hi - lo) * 0.04, ih < 190 ? 4 : 5);
+    const t0 = x[i0], t1 = x[i1] > t0 ? x[i1] : t0 + DAY;
+    const X = t => m.l + (t - t0) / (t1 - t0) * iw;
+    const Y = o.log
+      ? v => m.t + (1 - (Math.log(v) - Math.log(ax.lo)) / (Math.log(ax.hi) - Math.log(ax.lo))) * ih
+      : v => m.t + (1 - (v - ax.lo) / (ax.hi - ax.lo)) * ih;
+    g = { m, iw, ih, X, Y, i0, i1, t0, t1, vis, W, H };
+
+    svg.textContent = "";
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.setAttribute("height", H);
+    svg.setAttribute("aria-label", o.aria || "");
+    const clipId = "c" + Math.random().toString(36).slice(2, 8);
+    const defs = s("defs", {}, svg);
+    s("rect", { x: m.l, y: m.t - 1, width: iw, height: ih + 2 }, s("clipPath", { id: clipId }, defs));
+    const axis = s("g", { class: "ax" }, svg);
+    for (const v of ax.ticks) {
+      const y = Y(v);
+      if (y < m.t - 0.5 || y > m.t + ih + 0.5) continue;
+      s("line", { x1: m.l, x2: m.l + iw, y1: y, y2: y, class: "gridline" }, axis);
+      s("text", { x: m.l - 6, y: y + 3.5, "text-anchor": "end" }, axis).textContent = (o.yFmt || String)(v, ax.step);
+    }
+    s("line", { x1: m.l, x2: m.l + iw, y1: m.t + ih, y2: m.t + ih, class: "baseline" }, axis);
+    let lastLabelX = -Infinity;
+    for (const tk of timeTicks(t0, t1, iw)) {
+      const xx = X(tk.t);
+      s("line", { x1: xx, x2: xx, y1: m.t + ih, y2: m.t + ih + 4, class: "baseline" }, axis);
+      if (xx - lastLabelX < 40 || xx > m.l + iw - 8) continue;
+      s("text", { x: xx, y: H - 6, "text-anchor": "middle" }, axis).textContent = tk.label;
+      lastLabelX = xx;
+    }
+    const plot = s("g", { "clip-path": `url(#${clipId})` }, svg);
+    if (o.future != null && o.future < t1) {
+      const xf = X(Math.max(o.future, t0));
+      s("rect", { x: xf, y: m.t, width: m.l + iw - xf, height: ih, class: "fut" }, plot);
+      s("text", { x: xf + 4, y: m.t + 11, class: "futlab" }, plot).textContent = "予測";
+    }
+    for (const hb of o.hbands || []) {
+      const ya = Y(hb.hi), yb = Y(hb.lo);
+      s("rect", { x: m.l, y: ya, width: iw, height: Math.max(0, yb - ya), class: hb.cls }, plot);
+    }
+    for (const v of o.refY || []) if (v >= ax.lo && v <= ax.hi) s("line", { x1: m.l, x2: m.l + iw, y1: Y(v), y2: Y(v), class: "zero" }, plot);
+    for (const b of bands) {
+      let d = "", seg = [];
+      const flush = () => {
+        if (seg.length > 1) {
+          d += "M" + seg.map(i => `${X(x[i]).toFixed(1)},${Y(b.hi[i]).toFixed(1)}`).join("L");
+          d += "L" + seg.slice().reverse().map(i => `${X(x[i]).toFixed(1)},${Y(b.lo[i]).toFixed(1)}`).join("L") + "Z";
+        }
+        seg = [];
+      };
+      for (let i = i0; i <= i1; i++) { if (ok(b.lo[i]) && ok(b.hi[i]) && (!o.log || b.lo[i] > 0)) seg.push(i); else flush(); }
+      flush();
+      const color = o.series.find(sr => sr.id === b.of).color;
+      s("path", { d, class: `band f-${color}` + (b.faint ? " b2" : "") }, plot);
+    }
+    for (const sr of vis.slice().reverse()) {
+      let d = "", pen = false;
+      for (let i = i0; i <= i1; i++) {
+        const v = sr.values[i];
+        if (!ok(v) || (o.log && v <= 0)) { pen = false; continue; }
+        d += (pen ? "L" : "M") + X(x[i]).toFixed(1) + "," + Y(v).toFixed(1);
+        pen = true;
+      }
+      s("path", { d, class: `line s-${sr.color}`, "stroke-width": sr.width || 1.6, "stroke-dasharray": sr.dash || null }, plot);
+    }
+    for (const hb of o.hbands || []) if (hb.label && Y(hb.hi) > m.t + 8) s("text", { x: m.l + 4, y: Y(hb.hi) - 3, class: "hblab" }, svg).textContent = hb.label;
+    if (endLab) {
+      const labs = [];
+      for (const sr of vis) {
+        if (!sr.end) continue;
+        let i = i1;
+        while (i >= i0 && !ok(sr.values[i])) i--;
+        if (i < i0) continue;
+        labs.push({ sr, y: Y(sr.values[i]) });
+      }
+      labs.sort((a, b) => a.y - b.y);
+      for (let k = 1; k < labs.length; k++) if (labs[k].y - labs[k - 1].y < 13) labs[k].y = labs[k - 1].y + 13;
+      const over = labs.length ? labs[labs.length - 1].y - (m.t + ih) : 0;
+      if (over > 0) for (const l of labs) l.y -= over;
+      const eg = s("g", { class: "endlab" }, svg);
+      for (const l of labs) {
+        s("path", { d: `M${m.l + iw + 4} ${l.y}h8`, class: `line s-${l.sr.color}`, "stroke-width": 2.2, "stroke-dasharray": l.sr.dash ? "3 2" : null }, eg);
+        s("text", { x: m.l + iw + 15, y: l.y + 3.5 }, eg).textContent = l.sr.end;
+      }
+    }
+    g.cursor = s("line", { class: "cursor", y1: m.t, y2: m.t + ih, visibility: "hidden" }, svg);
+    g.dots = s("g", {}, svg);
+    const hit = s("rect", { x: m.l, y: m.t, width: iw, height: ih, fill: "transparent" }, svg);
+    hit.addEventListener("pointermove", e => pointAt(e));
+    hit.addEventListener("pointerdown", e => pointAt(e));
+    hit.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hide(); });
+    if (cur >= 0) show(Math.min(Math.max(cur, i0), i1));
+  }
+  function pointAt(e) {
+    const r = svg.getBoundingClientRect();
+    const px = (e.clientX - r.left) * (g.W / r.width);
+    const t = g.t0 + (px - g.m.l) / g.iw * (g.t1 - g.t0);
+    let i = lowerBound(o.x, t);
+    if (i > g.i1) i = g.i1;
+    if (i > g.i0 && Math.abs(o.x[i - 1] - t) < Math.abs(o.x[i] - t)) i--;
+    show(Math.max(i, g.i0));
+  }
+  function show(i) {
+    cur = i;
+    const xx = g.X(o.x[i]);
+    g.cursor.setAttribute("x1", xx); g.cursor.setAttribute("x2", xx); g.cursor.setAttribute("visibility", "visible");
+    g.dots.textContent = "";
+    tip.textContent = "";
+    tip.append(h("div", { class: "d", text: (o.dateFmt || dayStr)(o.x[i], i) }));
+    for (const sr of g.vis) {
+      const v = sr.values[i];
+      if (!ok(v)) continue;
+      s("circle", { cx: xx, cy: g.Y(v), r: 3.2, class: `dot f-${sr.color}` }, g.dots);
+      if (sr.tip === false) continue;
+      const band = o.bands.find(b => b.of === sr.id && !b.faint && ok(b.lo[i]));
+      const val = (o.tipFmt || o.yFmt || String)(v) + (band && o.bandTip !== false ? ` [${(o.tipFmt || o.yFmt || String)(band.lo[i])}〜${(o.tipFmt || o.yFmt || String)(band.hi[i])}]` : "");
+      tip.append(h("div", { class: "r" }, h("i", { class: `k-${sr.color}` }), h("span", { text: sr.label }), h("b", { text: val })));
+    }
+    for (const [label, value] of (o.tipExtra ? o.tipExtra(i) : [])) tip.append(h("div", { class: "r" }, h("i", {}), h("span", { text: label }), h("b", { text: value })));
+    tip.hidden = false;
+    const tw = tip.offsetWidth, cw = host.clientWidth;
+    const px = xx / g.W * cw;
+    tip.style.left = Math.max(0, Math.min(px + 14 + tw > cw ? px - 14 - tw : px + 14, cw - tw)) + "px";
+  }
+  function hide() { cur = -1; tip.hidden = true; if (g) { g.cursor.setAttribute("visibility", "hidden"); g.dots.textContent = ""; } }
+  host.addEventListener("keydown", e => {
+    if (!g) return;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      const step = e.shiftKey ? 10 : 1;
+      const base = cur < 0 ? g.i1 : cur;
+      show(Math.min(g.i1, Math.max(g.i0, base + (e.key === "ArrowLeft" ? -step : step))));
+    } else if (e.key === "Escape") hide();
+  });
+  host.addEventListener("blur", hide);
+  new ResizeObserver(() => { if (o && Math.round(host.clientWidth) !== lastW) draw(); }).observe(host);
+  return { set };
+}
+
+function fillTable(table, head, rows) {
+  table.textContent = "";
+  const thead = h("thead"), tr = h("tr");
+  for (const c of head) tr.append(h("th", { text: c }));
+  thead.append(tr);
+  const tb = h("tbody");
+  for (const r of rows) {
+    const row = h("tr", r.cls ? { class: r.cls } : {});
+    for (const c of r.cells || r) row.append(c instanceof Node ? h("td", {}, c) : h("td", { text: c }));
+    tb.append(row);
+  }
+  table.append(thead, tb);
+}
+
+function segmented(el, options, value, onChange) {
+  el.textContent = "";
+  for (const [v, label] of options) {
+    const b = h("button", { type: "button", "aria-pressed": String(v === value), text: label });
+    b.addEventListener("click", () => {
+      for (const x of el.children) x.setAttribute("aria-pressed", String(x === b));
+      onChange(v);
+    });
+    el.append(b);
+  }
+}
+
+// ------------------------------------------------------------------ model math
+// Mirrors model.predictive_table with fixed oil / USD/JPY (row-major k x k matrices).
+function mul(A, B, k) {
+  const C = new Array(k * k).fill(0);
+  for (let i = 0; i < k; i++) for (let l = 0; l < k; l++) { const a = A[i * k + l]; if (a) for (let j = 0; j < k; j++) C[i * k + j] += a * B[l * k + j]; }
+  return C;
+}
+function transpose(A, k) { const T = new Array(k * k); for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) T[j * k + i] = A[i * k + j]; return T; }
+function propagate(sc, hzn) {
+  const k = sc.k, Tt = transpose(sc.T, k);
+  let m = sc.m.slice(), P = sc.P.slice();
+  for (let n = 0; n < hzn; n++) {
+    const mm = new Array(k).fill(0);
+    for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) mm[i] += sc.T[i * k + j] * m[j];
+    m = mm;
+    P = mul(mul(sc.T, P, k), Tt, k).map((v, i) => v + sc.Q[i]);
+  }
+  return { m, P };
+}
+function moments(m, P, z, intercept, obsVar) {
+  const k = m.length;
+  let mean = intercept, v = obsVar;
+  for (let i = 0; i < k; i++) { mean += z[i] * m[i]; for (let j = 0; j < k; j++) v += z[i] * P[i * k + j] * z[j]; }
+  return { mean, sd: Math.sqrt(Math.max(v, 0)) };
+}
+function scenario(sc, oil, usdjpy, hzn, anchorLog) {
+  const { m, P } = propagate(sc, hzn);
+  const k = sc.k, z = new Array(k).fill(0);
+  const xl = [Math.log(oil), Math.log(usdjpy)];
+  z[0] = 1;
+  for (let j = 0; j < sc.xc.length; j++) z[1 + j] = xl[j] - sc.xc[j];
+  const a = anchorLog == null ? sc.a : anchorLog;
+  const fv = moments(m, P, z, a, 0);
+  if (sc.ar) z[k - 1] = 1;
+  const ex = moments(m, P, z, a, sc.obs_var || 0);
+  const q = (r, zq) => Math.exp(r.mean + zq * r.sd);
+  return {
+    fv: Math.exp(fv.mean), fvLo: q(fv, -1.645), fvHi: q(fv, 1.645),
+    ex: Math.exp(ex.mean), exLo: q(ex, -1.645), exHi: q(ex, 1.645),
+  };
+}
+window.__inpexModelMath = { scenario, propagate, moments };
+
+// ------------------------------------------------------------------ page state
+const S = {
+  d: null, t: null, key: "",
+  period: { history: store.get("p-history", "all"), beta: store.get("p-beta", "all"), valuation: store.get("p-valuation", "all") },
+  dev: store.get("dev", "sel"), fc: store.get("fc", "sel"),
+  scen: null, charts: {},
+};
+const PERIODS = [["1y", "1年"], ["3y", "3年"], ["5y", "5年"], ["all", "全期間"]];
+function range(p) {
+  if (!S.t || p === "all") return null;
+  const end = S.t[S.t.length - 1];
+  return [end - { "1y": 1, "3y": 3, "5y": 5 }[p] * 365.25 * DAY, end];
+}
+function chart(id) { return S.charts[id] || (S.charts[id] = makeChart($("#" + id))); }
+function modelOf(which) { const d = S.d; return which === "lr" && d.longrun ? d.longrun : d.selected; }
+function lastIdx(a) { for (let i = a.length - 1; i >= 0; i--) if (ok(a[i])) return i; return -1; }
+function modelName(name) {
+  if (name === "rw") return "ランダムウォーク（基準）";
+  if (name === "rw+ols") return "ランダムウォーク＋回帰（基準）";
+  const m = S.d.models[name];
+  return m ? m.label : name;
+}
+function hlText(m) {
+  if (!m || !ok(m.half_life)) return "–";
+  const u = S.d.unit;
+  return `${m.half_life >= 10 ? m.half_life.toFixed(0) : m.half_life.toFixed(1)}${u}`;
+}
+
+function showState(kind, detail) {
+  const box = $("#state");
+  const text = {
+    empty: ["まだデータがありません", "GitHub Actions でモデルを実行したあと、平日の夜に自動でデータを書き込みます。初回の書き込みが終わるとここに表示されます。"],
+    unavailable: ["データベースに接続できません", "このページのデータは claude.ai 上で開いたときにだけ読み込めます。claude.ai にサインインした状態で、このページのリンクを開いてください。"],
+    error: ["データを表示できませんでした", "データの読み込みまたは描画でエラーが発生しました。しばらくしてから再読み込みしてください。" + (detail ? `（${detail}）` : "")],
+    schema: ["このページの更新が必要です", "データの形式がこのページより新しいため表示できません。"],
+  }[kind];
+  $("#state-title").textContent = text[0];
+  $("#state-text").textContent = text[1];
+  box.hidden = false;
+  if (kind !== "error" || !S.d) $("#main").hidden = true;
+}
+
+// ------------------------------------------------------------------ render
+function render(d) {
+  if (!d || typeof d !== "object" || !d.series) { showState("error", "invalid document"); return; }
+  if ((d.schema || 0) > 1) { showState("schema"); return; }
+  const key = JSON.stringify([d.generated_at, d.latest_run]);
+  if (key === S.key) return;
+  S.key = key;
+  S.d = d;
+  S.t = d.series.date.map(parseDay);
+  $("#state").hidden = true;
+  $("#main").hidden = false;
+  renderStatus(); renderSummary(); renderPeriods(); renderHistory(); renderDeviation(); renderBeta();
+  renderScenario(); renderForecast(); renderBacktest(); renderValuation(); renderNotes();
+}
+
+function renderStatus() {
+  const d = S.d, ml = d.market_last || {};
+  const bits = [
+    `データ ${d.range[0]}〜${d.range[1]}（${d.freq_label}・${d.n}${d.unit}）`,
+    `計算 ${jst(d.generated_at)}` + (d.run ? `（自動実行 #${d.run.number}）` : ""),
+  ];
+  if (ok(ml.oil)) bits.push(`${d.oil_name} ${fx(ml.oil)}ドル（${mdStr(ml.oil_date)}）`);
+  if (ok(ml.usdjpy)) bits.push(`ドル円 ${fx(ml.usdjpy)}円（${mdStr(ml.usdjpy_date)}）`);
+  const st = $("#status");
+  st.textContent = "";
+  for (const b of bits) st.append(h("span", { text: b }));
+
+  const al = $("#alerts");
+  al.textContent = "";
+  const add = t => al.append(h("div", { class: "alert", role: "status", text: t }));
+  if (d.synthetic) add("合成データによる動作確認用の表示です。数値は INPEX の実際の株価・財務とは関係ありません。");
+  const lr = d.latest_run;
+  if (lr && lr.status && lr.status !== "success") add(`最新の自動実行（#${lr.number}、${jst(lr.finished_at)}）は失敗しました（${lr.status}）。表示しているのは ${jst(d.generated_at)} に計算した結果です。GitHub の Actions タブ、またはブランチ actions-results の run.log で原因を確認できます。`);
+  const age = (Date.now() - Date.parse(d.generated_at)) / DAY;
+  if (age > 4.5) add(`計算結果が ${Math.floor(age)} 日間更新されていません。自動実行が止まっている可能性があります。`);
+}
+
+function figure(k, v, unit, sub, key, small) {
+  const kEl = h("div", { class: "k" });
+  if (key) kEl.append(h("i", { class: `key k-${key.color}` + (key.dash ? " dash" : ""), "aria-hidden": "true" }));
+  kEl.append(k);
+  const vEl = h("div", { class: small ? "v sm" : "v" }, v, unit ? h("small", { text: unit }) : null);
+  return h("div", { class: "fig" }, kEl, vEl, h("div", { class: "s" }, sub));
+}
+function devWords(pct) {
+  if (!ok(pct)) return "–";
+  if (Math.abs(pct) < 0.05) return "株価とほぼ同じ";
+  const a = Math.abs(pct).toFixed(1);
+  return pct >= 0 ? `株価は ${a}% 上回る` : `株価は ${a}% 下回る`;
+}
+
+function renderSummary() {
+  const d = S.d, sr = d.series, n = sr.date.length - 1;
+  const sel = d.models[d.selected], lrm = d.longrun ? d.models[d.longrun] : null;
+  const sl = sel.latest || {};
+  const fig = $("#figures");
+  fig.textContent = "";
+  fig.append(figure("株価", yen(sr.price[n]), "円", `${sr.date[n]} 終値（分割調整後）`, { color: "price" }));
+  fig.append(figure("理論株価（選択モデル）", yen(sl.fv), "円", `90%区間 ${yen(sl.lo)}〜${yen(sl.hi)}・${devWords(sl.dev_pct)}`, { color: "fv" }));
+  if (lrm && lrm.latest) fig.append(figure("長期の理論株価", yen(lrm.latest.fv), "円", `90%区間 ${yen(lrm.latest.lo)}〜${yen(lrm.latest.hi)}・${devWords(lrm.latest.dev_pct)}`, { color: "lr", dash: true }));
+  fig.append(figure("弾性 原油 / ドル円", `${fx(sel.beta_oil)} / ${fx(sel.beta_fx)}`, "", `原油が1%上がると理論株価は約${fx(sel.beta_oil)}%、1%円安で約${fx(sel.beta_fx)}%変化`, null, true));
+
+  const pts = $("#points");
+  pts.textContent = "";
+  const li = (...parts) => pts.append(h("li", {}, ...parts));
+  const ci = sel.half_life_ci;
+  const ciText = ci && ok(ci.low)
+    ? `（95%信頼区間 ${fx(ci.low, 1)}${d.unit}${ci.low_open ? "以下" : ""}〜${ci.high_open ? "、上限は特定できず" : fx(ci.high, 1) + d.unit}）`
+    : "";
+  li(h("b", { text: "選択モデル: " }), `${sel.label}。乖離の半減期 ${hlText(sel)}${ciText}。` + (sel.level === "rw" ? "評価水準が株価に追随するため、理論株価は株価に近くなります。" : ""));
+  if (lrm) li(h("b", { text: "長期の理論株価: " }), `${lrm.label}。評価水準が長期的に一定と仮定した場合の値で、乖離の半減期は ${hlText(lrm)}。`);
+  const now = d.metrics.find(r => r.kind === "nowcast" && r.model === d.selected);
+  if (now) li(h("b", { text: "説明力: " }), `当${d.unit}の原油・ドル円による株価の推定誤差（RMSE）はランダムウォークの ${fx(now.rmse_vs_rw, 3)} 倍（p = ${pval(now.dm_p)}）。`);
+  const fc = d.forecast[d.selected], hmax = d.horizons[d.horizons.length - 1];
+  const fr = d.metrics.filter(r => r.kind === "forecast" && r.model === d.selected);
+  const wins = fr.filter(r => r.rmse_vs_rw < 1 && r.dm_p < 0.05);
+  if (fc) li(h("b", { text: "予測: " }), `${hmax}${d.unit}先の中央値 ${yen(fc.med[hmax])}円（90%区間 ${yen(fc.lo90[hmax])}〜${yen(fc.hi90[hmax])}円）。` + (fr.length ? (wins.length ? `検証ではランダムウォークを有意に上回った期間があります（${wins.map(r => r.h + d.unit + "先").join("、")}）。` : "検証ではどの期間でもランダムウォークを有意に上回っておらず、予測力は確認できていません。") : ""));
+}
+
+function renderPeriods() {
+  for (const el of document.querySelectorAll("[data-period-for]")) {
+    const sec = el.dataset.periodFor;
+    segmented(el, PERIODS, S.period[sec], v => {
+      S.period[sec] = v; store.set("p-" + sec, v);
+      ({ history: () => { renderHistory(); renderDeviation(); }, beta: renderBeta, valuation: renderValuation })[sec]();
+    });
+  }
+}
+
+function renderHistory() {
+  const d = S.d, sr = d.series;
+  const series = [{ id: "price", label: "株価", values: sr.price, color: "price", end: "株価", width: 1.7 },
+                  { id: "fv", label: "理論株価（選択モデル）", values: sr.fv, color: "fv", end: "理論" }];
+  const bands = [{ of: "fv", lo: sr.fv_lo, hi: sr.fv_hi }];
+  if (d.longrun && sr.lr_fv) {
+    series.push({ id: "lr", label: "長期の理論株価", values: sr.lr_fv, color: "lr", end: "長期", dash: "6 4" });
+    bands.push({ of: "lr", lo: sr.lr_lo, hi: sr.lr_hi, faint: true });
+  }
+  chart("chart-price").set({
+    x: S.t, series, bands, legend: true, range: range(S.period.history),
+    yFmt: v => v.toLocaleString("ja-JP"), tipFmt: yen,
+    tipExtra: i => {
+      const out = [];
+      if (ok(sr.price[i]) && ok(sr.fv[i])) out.push(["乖離（選択）", signed(100 * (sr.price[i] / sr.fv[i] - 1))]);
+      if (sr.lr_fv && ok(sr.price[i]) && ok(sr.lr_fv[i])) out.push(["乖離（長期）", signed(100 * (sr.price[i] / sr.lr_fv[i] - 1))]);
+      out.push([d.oil_name, fx(sr.oil[i]) + "ドル"], ["ドル円", fx(sr.usdjpy[i]) + "円"]);
+      return out;
+    },
+    aria: `株価と理論株価の推移（円）。最新: 株価 ${yen(sr.price[sr.price.length - 1])}円、理論株価 ${yen(sr.fv[sr.fv.length - 1])}円。`,
+  });
+  const head = ["日付", "株価", "理論株価", "90%区間"].concat(sr.lr_fv ? ["長期の理論株価"] : []).concat([d.oil_name, "ドル円"]);
+  const r = range(S.period.history), rows = [];
+  for (let i = sr.date.length - 1; i >= 0; i--) {
+    if (r && S.t[i] < r[0]) break;
+    const row = [sr.date[i], yen(sr.price[i]), yen(sr.fv[i]), `${yen(sr.fv_lo[i])}〜${yen(sr.fv_hi[i])}`];
+    if (sr.lr_fv) row.push(yen(sr.lr_fv[i]));
+    row.push(fx(sr.oil[i]), fx(sr.usdjpy[i]));
+    rows.push(row);
+  }
+  fillTable($("#tbl-price"), head, rows);
+}
+
+function renderDeviation() {
+  const d = S.d, sr = d.series;
+  const opts = [["sel", "選択モデル"]].concat(d.longrun ? [["lr", "長期モデル"]] : []);
+  if (!d.longrun) S.dev = "sel";
+  segmented($("#seg-dev"), opts, S.dev, v => { S.dev = v; store.set("dev", v); renderDeviation(); });
+  $("#seg-dev").hidden = opts.length < 2;
+  const lr = S.dev === "lr";
+  const fv = lr ? sr.lr_fv : sr.fv, mdl = d.models[modelOf(S.dev)];
+  const dev = sr.price.map((p, i) => ok(p) && ok(fv[i]) ? 100 * (p / fv[i] - 1) : null);
+  const sd = mdl.deviation_sd, hb = [];
+  if (mdl.has_deviation && ok(sd)) {
+    hb.push({ lo: 100 * (Math.exp(-2 * sd) - 1), hi: 100 * (Math.exp(2 * sd) - 1), cls: "hb2", label: "±2σ" });
+    hb.push({ lo: 100 * (Math.exp(-sd) - 1), hi: 100 * (Math.exp(sd) - 1), cls: "hb1", label: "±1σ" });
+  }
+  chart("chart-dev").set({
+    x: S.t, series: [{ id: "dev", label: "株価 ÷ 理論株価 − 1", values: dev, color: lr ? "lr" : "fv" }], bands: [],
+    hbands: hb, refY: [0], yInclude: [0].concat(hb.length ? [hb[0].lo, hb[0].hi] : []), range: range(S.period.history),
+    yFmt: (v, step) => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(decimals(step)) + "%", tipFmt: v => signed(v),
+    aria: "株価と理論株価の乖離率（%）",
+  });
+  $("#note-dev").textContent = mdl.has_deviation
+    ? `プラスは株価が理論株価より高い（割高）ことを示します。帯は乖離の定常分布の ±1σ・±2σ（σ = ${fx(100 * sd, 1)}%、半減期 ${hlText(mdl)}）。`
+    : "このモデルでは乖離成分がほぼ 0 と推定されました。";
+}
+
+function renderBeta() {
+  const d = S.d, sr = d.series, sel = d.models[d.selected], r = range(S.period.beta);
+  const burn = { D: 125, W: 26, M: 6 }[d.freq] || 26;
+  const cut = a => a.map((v, i) => i < burn ? null : v);
+  $("#lead-beta").textContent = sel.tvp
+    ? `理論株価の、原油・ドル円に対する弾性（1%の変化に対する理論株価の%変化）。実線は全期間のデータを使った平滑化推定で帯は95%区間、破線は各時点までのデータだけを使ったリアルタイム推定（推定が不安定な最初の${burn}${d.unit}は非表示）。`
+    : "選択モデルは弾性を一定と仮定しているため、弾性は全期間で一定です（帯は95%区間）。";
+  $("#h-beta-oil").textContent = `原油（${d.oil_name}）の弾性`;
+  const band = (m, sd) => [m.map((v, i) => ok(v) && ok(sd[i]) ? v - 1.96 * sd[i] : null), m.map((v, i) => ok(v) && ok(sd[i]) ? v + 1.96 * sd[i] : null)];
+  for (const [id, mean, sd, rt, name] of [["chart-beta-oil", sr.b_oil, sr.b_oil_sd, cut(sr.b_oil_rt), d.oil_name], ["chart-beta-fx", sr.b_fx, sr.b_fx_sd, cut(sr.b_fx_rt), "ドル円"]]) {
+    const [lo, hi] = band(mean, sd);
+    const series = [{ id: "sm", label: "平滑化推定", values: mean, color: "price", end: "平滑化" }];
+    if (sel.tvp) series.push({ id: "rt", label: "リアルタイム推定", values: rt, color: "fv", dash: "4 3", width: 1.3, end: "リアルタイム" });
+    chart(id).set({
+      x: S.t, series, bands: [{ of: "sm", lo, hi }], legend: true, refY: [0], range: r, height: 190,
+      yFmt: (v, step) => v.toFixed(decimals(step)), tipFmt: v => v.toFixed(2),
+      aria: `${name}の弾性の推移。最新の平滑化推定 ${fx(mean[mean.length - 1])}。`,
+    });
+  }
+  const rows = [];
+  for (let i = sr.date.length - 1; i >= 0; i--) {
+    if (r && S.t[i] < r[0]) break;
+    rows.push([sr.date[i], fx(sr.b_oil[i]), `${fx(sr.b_oil[i] - 1.96 * sr.b_oil_sd[i])}〜${fx(sr.b_oil[i] + 1.96 * sr.b_oil_sd[i])}`, fx(sr.b_oil_rt[i]), fx(sr.b_fx[i]), `${fx(sr.b_fx[i] - 1.96 * sr.b_fx_sd[i])}〜${fx(sr.b_fx[i] + 1.96 * sr.b_fx_sd[i])}`, fx(sr.b_fx_rt[i])]);
+  }
+  fillTable($("#tbl-beta"), ["日付", "原油（平滑化）", "95%区間", "原油（リアルタイム）", "ドル円（平滑化）", "95%区間", "ドル円（リアルタイム）"], rows);
+}
+
+// ------------------------------------------------------------------ scenario
+function renderScenario() {
+  const d = S.d, ml = d.market_last || {}, sr = d.series, n = sr.date.length - 1;
+  const oil0 = ok(ml.oil) ? ml.oil : sr.oil[n], fx0 = ok(ml.usdjpy) ? ml.usdjpy : sr.usdjpy[n];
+  const prev = S.scen;
+  S.scen = {
+    model: prev && (prev.model === "sel" || d.longrun) ? prev.model : "sel",
+    oil: prev ? prev.oil : Math.round(oil0 * 100) / 100, fx: prev ? prev.fx : Math.round(fx0 * 100) / 100,
+    h: prev ? prev.h : 0, anchor: null, oil0, fx0,
+  };
+  $("#lead-scenario").textContent = `原油とドル円の水準を指定したときの理論株価。データ最終日（${d.range[1]}）の推定状態（評価水準・弾性・乖離）から計算します。初期値は最新の${d.oil_name}（${mdStr(ml.oil_date)}）とドル円（${mdStr(ml.usdjpy_date)}）です。`;
+  $("#lab-oil").textContent = `${d.oil_name}（ドル/バレル）`;
+  $("#reset-oil").textContent = `最新値 ${fx(oil0)} に戻す`;
+  $("#reset-fx").textContent = `最新値 ${fx(fx0)} に戻す`;
+  const opts = [["sel", "選択モデル"]].concat(d.longrun ? [["lr", "長期モデル"]] : []);
+  segmented($("#seg-scen-model"), opts, S.scen.model, v => { S.scen.model = v; S.scen.anchor = null; syncScenario(); });
+  $("#f-model").hidden = opts.length < 2;
+  const u = d.unit, hs = [[0, "現在"], [4, `4${u}後`], [13, `13${u}後`], [26, `26${u}後`], [52, `52${u}後`]];
+  segmented($("#seg-h"), hs, S.scen.h, v => { S.scen.h = v; syncScenario(); });
+  syncScenario();
+}
+function bindScenarioInputs() {
+  const pair = (num, rng, key) => {
+    const apply = v => { if (ok(v) && v > 0) { S.scen[key] = v; syncScenario(num); } };
+    num.addEventListener("input", () => apply(parseFloat(num.value)));
+    rng.addEventListener("input", () => apply(parseFloat(rng.value)));
+  };
+  pair($("#in-oil"), $("#rg-oil"), "oil");
+  pair($("#in-fx"), $("#rg-fx"), "fx");
+  $("#in-anchor").addEventListener("input", () => { const v = parseFloat($("#in-anchor").value); if (ok(v) && v > 0) { S.scen.anchor = v; syncScenario($("#in-anchor")); } });
+  $("#reset-oil").addEventListener("click", () => { S.scen.oil = Math.round(S.scen.oil0 * 100) / 100; syncScenario(); });
+  $("#reset-fx").addEventListener("click", () => { S.scen.fx = Math.round(S.scen.fx0 * 100) / 100; syncScenario(); });
+  $("#reset-anchor").addEventListener("click", () => { S.scen.anchor = null; syncScenario(); });
+}
+function syncScenario(editing) {
+  const d = S.d, sc0 = S.scen, name = modelOf(sc0.model), mdl = d.models[name], sc = mdl.scenario;
+  const sr = d.series, price = sr.price[sr.price.length - 1];
+  if (editing !== $("#in-oil")) $("#in-oil").value = sc0.oil;
+  if (editing !== $("#in-fx")) $("#in-fx").value = sc0.fx;
+  $("#rg-oil").value = Math.min(170, Math.max(30, sc0.oil));
+  $("#rg-fx").value = Math.min(200, Math.max(100, sc0.fx));
+  const hasAnchor = mdl.anchor === "bps" || mdl.anchor === "eps";
+  $("#f-anchor").hidden = !hasAnchor;
+  const anchor0 = Math.exp(sc.a);
+  if (hasAnchor) {
+    const nm = mdl.anchor === "bps" ? "BPS" : "予想EPS";
+    $("#lab-anchor").textContent = `${nm}（円）`;
+    $("#hint-anchor").textContent = `${nm}を変えた場合の理論株価も計算できます`;
+    $("#reset-anchor").textContent = `最新値 ${fx(anchor0, 1)} に戻す`;
+    if (editing !== $("#in-anchor")) $("#in-anchor").value = (sc0.anchor || anchor0).toFixed(1);
+  }
+  const aLog = hasAnchor && sc0.anchor ? Math.log(sc0.anchor) : null;
+  const r = scenario(sc, sc0.oil, sc0.fx, sc0.h, aLog);
+  $("#o-fv").textContent = "";
+  $("#o-fv").append(yen(r.fv), h("small", { text: "円" }));
+  $("#o-fv-sub").textContent = `90%区間 ${yen(r.fvLo)}〜${yen(r.fvHi)}円・現在の株価 ${yen(price)}円より ${signed(100 * (r.fv / price - 1))}`;
+  const dl = $("#o-dl");
+  dl.textContent = "";
+  const row = (k, v) => dl.append(h("dt", { text: k }), h("dd", { text: v }));
+  row("モデル", mdl.label);
+  row(sc0.h ? `株価の目安（${sc0.h}${d.unit}後）` : "株価の目安（現在）", `${yen(r.ex)}円（90%区間 ${yen(r.exLo)}〜${yen(r.exHi)}）`);
+  row("弾性（最新）", `原油 ${fx(mdl.beta_oil)} / ドル円 ${fx(mdl.beta_fx)}`);
+  $("#o-note").textContent = "株価の目安は、現在の乖離が半減期に沿って縮小すると仮定した値です。区間には評価水準・弾性の変化と乖離の変動を含み、原油・ドル円は入力値で固定、パラメータの推定誤差は含みません。"
+    + (mdl.level === "rw" ? "選択モデルは評価水準がランダムウォークのため、期間が長いほど区間が広がります。" : "");
+  renderMatrix(sc, aLog, price);
+}
+function renderMatrix(sc, aLog, price) {
+  const d = S.d, sc0 = S.scen;
+  const oc = Math.round(sc0.oil / 5) * 5, fc = Math.round(sc0.fx / 5) * 5;
+  const oils = [-30, -20, -10, 0, 10, 20, 30].map(k => oc + k).filter(v => v > 0);
+  const fxs = [-10, -5, 0, 5, 10].map(k => fc + k).filter(v => v > 0);
+  const nearest = (arr, v) => arr.reduce((b, x) => Math.abs(x - v) < Math.abs(b - v) ? x : b, arr[0]);
+  const no = nearest(oils, sc0.oil), nf = nearest(fxs, sc0.fx);
+  $("#h-mx").textContent = `${d.oil_name} × ドル円の理論株価（円、${sc0.h ? sc0.h + d.unit + "後" : "現在"}）`;
+  const t = $("#mx");
+  t.textContent = "";
+  t.append(h("caption", { text: `行: ${d.oil_name}（ドル/バレル）、列: ドル円（円/ドル）` }));
+  const hr = h("tr", {}, h("th", { "aria-label": `${d.oil_name}＼ドル円` }));
+  for (const f of fxs) hr.append(h("th", { text: String(f) }));
+  const tb = h("tbody");
+  for (const o of oils) {
+    const tr = h("tr", {}, h("th", { text: String(o) }));
+    for (const f of fxs) {
+      const r = scenario(sc, o, f, sc0.h, aLog);
+      const up = r.fv / price - 1;
+      const w = Math.min(Math.abs(up) / 0.3, 1) * 42;
+      const b = h("button", { type: "button", "aria-label": `${d.oil_name} ${o}ドル、ドル円 ${f}円: 理論株価 ${yen(r.fv)}円（株価比 ${signed(100 * up)}）`, text: yen(r.fv) });
+      b.addEventListener("click", () => { sc0.oil = o; sc0.fx = f; syncScenario(); });
+      const td = h("td", { class: o === no && f === nf ? "cur" : null }, b);
+      td.style.background = `color-mix(in srgb, var(${up >= 0 ? "--c-price" : "--c-fv"}) ${w.toFixed(0)}%, var(--panel))`;
+      tr.append(td);
+    }
+    tb.append(tr);
+  }
+  t.append(h("thead", {}, hr), tb);
+  const lg = $("#mx-legend");
+  lg.textContent = "";
+  lg.append(h("span", {}, h("i", { style: "background: color-mix(in srgb, var(--c-price) 40%, var(--panel))" }), `現在の株価（${yen(price)}円）より高い`),
+            h("span", {}, h("i", { style: "background: color-mix(in srgb, var(--c-fv) 40%, var(--panel))" }), "低い（色の濃さは差の大きさ、30%で最大）"));
+}
+
+// ------------------------------------------------------------------ forecast
+function renderForecast() {
+  const d = S.d, sr = d.series;
+  const opts = [["sel", "選択モデル"]].concat(d.longrun ? [["lr", "長期モデル"]] : []);
+  if (!d.longrun) S.fc = "sel";
+  segmented($("#seg-fc"), opts, S.fc, v => { S.fc = v; store.set("fc", v); renderForecast(); });
+  $("#seg-fc").hidden = opts.length < 2;
+  const name = modelOf(S.fc), f = d.forecast[name], mdl = d.models[name];
+  const hist = Math.min(sr.date.length, { D: 250, W: 104, M: 36 }[d.freq] || 104);
+  const n0 = sr.date.length - hist;
+  const xs = S.t.slice(n0).concat(f.date.slice(1).map(parseDay));
+  const nh = hist, nf = f.date.length - 1;
+  const pad = (histVals, fut, joinLast) => {
+    const a = new Array(nh + nf).fill(null);
+    if (histVals) for (let i = 0; i < nh; i++) a[i] = histVals[n0 + i];
+    if (fut) { for (let j = 1; j <= nf; j++) a[nh - 1 + j] = fut[j]; if (joinLast != null) a[nh - 1] = joinLast; }
+    return a;
+  };
+  const last = sr.price[sr.price.length - 1];
+  const color = S.fc === "lr" ? "lr" : "fv";
+  const series = [
+    { id: "price", label: "株価", values: pad(sr.price), color: "price", end: "株価", width: 1.7 },
+    { id: "med", label: "予測（中央値）", values: pad(null, f.med, last), color, end: "中央値" },
+    { id: "fv", label: "理論株価（予測）", values: pad(null, f.fv, f.fv[0]), color, dash: "2 3", width: 1.3, end: "理論" },
+  ];
+  const bands = [{ of: "med", lo: pad(null, f.lo50, last), hi: pad(null, f.hi50, last) }, { of: "med", lo: pad(null, f.lo90, last), hi: pad(null, f.hi90, last), faint: true }];
+  chart("chart-fc").set({
+    x: xs, series, bands, legend: true, future: S.t[S.t.length - 1] + DAY,
+    yFmt: v => v.toLocaleString("ja-JP"), tipFmt: yen, bandTip: false,
+    tipExtra: i => i >= nh ? [["50%区間", `${yen(bands[0].lo[i])}〜${yen(bands[0].hi[i])}`], ["90%区間", `${yen(bands[1].lo[i])}〜${yen(bands[1].hi[i])}`]] : [],
+    dateFmt: (t, i) => dayStr(t) + (i >= nh ? `（${i - nh + 1}${d.unit}先）` : ""),
+    aria: `株価の予測（${mdl.label}）。濃い帯は50%区間、薄い帯は90%区間。`,
+  });
+  const rows = d.horizons.map(hh => [`${hh}${d.unit}先`, f.date[hh], yen(f.med[hh]), `${yen(f.lo50[hh])}〜${yen(f.hi50[hh])}`, `${yen(f.lo90[hh])}〜${yen(f.hi90[hh])}`, yen(f.fv[hh])]);
+  fillTable($("#tbl-fc"), ["期間", "日付（目安）", "中央値", "50%区間", "90%区間", "理論株価"], rows);
+  const fr = d.metrics.filter(r => r.kind === "forecast" && r.model === name).sort((a, b) => a.h - b.h);
+  const parts = fr.map(r => `${r.h}${d.unit}先 ${fx(r.rmse_vs_rw, 3)}倍（p = ${pval(r.dm_p)}）`);
+  const wins = fr.filter(r => r.rmse_vs_rw < 1 && r.dm_p < 0.05);
+  $("#note-fc").textContent = `中央値は「理論株価＋乖離×φ^h」で、乖離が平均回帰する分だけ理論株価に近づきます（${mdl.label}、半減期 ${hlText(mdl)}）。`
+    + (parts.length ? `検証での誤差（RMSE）はランダムウォークの ${parts.join("、")}。` + (wins.length ? "" : "ランダムウォークを有意に上回った期間はなく、この予測に予測力は確認できていません。") : "");
+}
+
+// ------------------------------------------------------------------ backtest
+function renderBacktest() {
+  const d = S.d, u = d.unit, M = d.metrics;
+  const now = M.filter(r => r.kind === "nowcast").sort((a, b) => b.lps - a.lps);
+  const get = (model, kind, hh) => M.find(r => r.model === model && r.kind === kind && r.h === hh);
+  const n0 = now[0] ? now[0].n : 0;
+  $("#lead-backtest").textContent = `最初の ${d.backtest.min_train}${u}で推定し、以後 ${d.backtest.refit_every}${u}ごとにその時点までのデータだけで再推定（拡大ウィンドウ）。評価件数 ${n0}${u}。全モデルを同じ評価対象で比較しています。`;
+  const cell = r => {
+    if (!r || r.model === "rw") return r ? "1（基準）" : "–";
+    const sig = r.rmse_vs_rw < 1 && r.dm_p < 0.05;
+    const frag = document.createDocumentFragment();
+    frag.append(fx(r.rmse_vs_rw, 3), h("span", { class: "sub", text: `p ${pval(r.dm_p)}` }));
+    if (sig) frag.append(h("span", { class: "tag ok", text: "有意" }));
+    return frag;
+  };
+  const head = ["モデル", "ナウキャスト"].concat(d.horizons.map(hh => `${hh}${u}先`)).concat(["90%的中率"]);
+  const rows = now.map(r => {
+    const name = h("span", { text: modelName(r.model) });
+    const frag = document.createDocumentFragment();
+    frag.append(name);
+    if (r.model === d.selected) frag.append(h("span", { class: "tag", text: "選択" }));
+    if (r.model === d.longrun) frag.append(h("span", { class: "tag", text: "長期" }));
+    if ((d.excluded || []).includes(r.model)) frag.append(h("span", { class: "tag", text: "識別不可" }));
+    return { cls: r.model === d.selected || r.model === d.longrun ? "hl" : null, cells: [frag, cell(r)].concat(d.horizons.map(hh => cell(get(r.model, "forecast", hh)))).concat([ok(r.cover90) ? (100 * r.cover90).toFixed(1) + "%" : "–"]) };
+  });
+  fillTable($("#tbl-bt"), head, rows);
+  for (const td of $("#tbl-bt").querySelectorAll("tbody td:first-child, thead th:first-child")) td.classList.add("model");
+  const sn = get(d.selected, "nowcast", 1);
+  const fr = M.filter(r => r.kind === "forecast" && r.model === d.selected);
+  const wins = fr.filter(r => r.rmse_vs_rw < 1 && r.dm_p < 0.05);
+  const v = $("#verdict");
+  v.textContent = "";
+  v.append(h("b", { text: "結果: " }),
+    (sn ? `選択モデルのナウキャスト誤差はランダムウォークの ${fx(sn.rmse_vs_rw, 3)} 倍（p = ${pval(sn.dm_p)}）で、当${u}の原油・ドル円で株価の動きを${sn.rmse_vs_rw < 1 && sn.dm_p < 0.05 ? "一部説明できています" : "説明できているとは言えません"}。` : "")
+    + (fr.length ? (wins.length ? `予測ではランダムウォークを有意に上回った期間があります（${wins.map(r => r.h + u + "先").join("、")}）。` : "一方、将来の原油・ドル円が未知の予測では、どの期間でもランダムウォークを有意に上回っていません。") : ""));
+}
+
+// ------------------------------------------------------------------ valuation
+function renderValuation() {
+  const d = S.d, sr = d.series, r = range(S.period.valuation);
+  const pbr = sr.bps ? sr.price.map((p, i) => ok(p) && ok(sr.bps[i]) && sr.bps[i] > 0 ? p / sr.bps[i] : null) : null;
+  const per = sr.eps ? sr.price.map((p, i) => ok(p) && ok(sr.eps[i]) && sr.eps[i] > 0 ? p / sr.eps[i] : null) : null;
+  $("#chart-pbr").parentElement.hidden = !pbr;
+  $("#chart-per").parentElement.hidden = !per;
+  if (pbr) chart("chart-pbr").set({ x: S.t, series: [{ id: "pbr", label: "PBR", values: pbr, color: "price" }], bands: [], range: r, height: 180, yFmt: (v, step) => v.toFixed(decimals(step)), tipFmt: v => v.toFixed(2) + "倍", tipExtra: i => [["BPS", yen(sr.bps[i]) + "円"]], aria: "PBRの推移" });
+  if (per) chart("chart-per").set({ x: S.t, series: [{ id: "per", label: "予想PER", values: per, color: "fv" }], bands: [], range: r, height: 180, log: true, yFmt: v => String(v), tipFmt: v => v.toFixed(1) + "倍", tipExtra: i => [["予想EPS", ok(sr.eps[i]) ? fx(sr.eps[i]) + "円" : "–"]], aria: "予想PERの推移（対数目盛）" });
+  const rows = d.valuation.slice().reverse().map(v => [String(v.year), fx(v.pbr_med), `${fx(v.pbr_min)}〜${fx(v.pbr_max)}`, fx(v.per_med, 1), `${fx(v.per_min, 1)}〜${fx(v.per_max, 1)}`, String(v.per_missing)]);
+  fillTable($("#tbl-val"), ["年", "PBR 中央値", "PBR 範囲", "予想PER 中央値", "予想PER 範囲", `予想EPSが負・未開示の${d.unit}数`], rows);
+}
+
+function renderNotes() {
+  const d = S.d, src = d.sources || {};
+  const ul = $("#data-notes");
+  ul.textContent = "";
+  const items = [
+    `株価: ${src.prices || "J-Quants"}（終値。株式分割のみ調整し、配当落ちは調整していません）。財務: ${src.fins || "J-Quants"}（BPS・会社予想EPS）。`,
+    `原油: ${src.oil || "–"}、ドル円: ${src.usdjpy || "–"}。`,
+    "東京の終値（15:30）には、その日より前の日付のニューヨーク時間の原油・ドル円を対応させています（先読みなし）。BPS・予想EPSは開示日の翌営業日から使用しています。",
+    "EIA の原油価格は週1回程度の更新のため、直近の週は原油の値が数日古いことがあります。",
+    "推定値はモデルの前提（線形・正規分布・ランダムウォークの水準と弾性）に依存し、パラメータの推定誤差は区間に含めていません。投資判断はご自身の責任で行ってください。",
+    "このページには J-Quants から取得した株価データが含まれます。J-Quants の利用規約により第三者への提供はできないため、このページのリンクを他の人と共有しないでください。",
+  ];
+  for (const t of items) ul.append(h("li", { text: t }));
+  const lr = d.latest_run;
+  $("#footer").textContent = `データ ID: ${d.generated_at}` + (d.run ? ` / 実行 #${d.run.number}（${d.run.event}, ${d.run.sha}）` : "") + (lr ? ` / 最新の実行 #${lr.number}: ${lr.status}` : "");
+}
+
+// ------------------------------------------------------------------ start
+bindScenarioInputs();
+async function connect() {
+  const c = window.claude;
+  if (!c || typeof c.use !== "function") { showState("unavailable"); return; }
+  let db = null;
+  try { db = await c.use("db"); } catch (e) { db = null; }
+  if (!db) { showState("unavailable"); return; }
+  try {
+    db.doc("dashboard/latest").onSnapshot(
+      snap => {
+        if (!snap.exists) { if (!S.d) showState("empty"); return; }
+        try { render(snap.data()); } catch (e) { console.error(e); showState("error", e && e.message); }
+      },
+      err => { if (!S.d) showState(err && (err.code === "revoked" || err.code === "not_granted") ? "unavailable" : "error", err && err.code); },
+    );
+  } catch (e) { showState("error", e && e.message); }
+}
+connect();
+})();
+</script>

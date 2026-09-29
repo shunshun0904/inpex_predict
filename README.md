@@ -23,9 +23,22 @@ inpex-predict scenario --oil 80 --usdjpy 150   # 任意の原油・ドル円で�
 
 1. リポジトリを **Private** にします（J-Quants のデータは公開できないため。公開リポジトリではワークフローがデータ取得前に停止します）。
 2. Settings > Secrets and variables > Actions に、J-Quants の API キーをシークレット `JQUANTS_API` として登録します（任意で FRED の API キーを `FRED_API_KEY` として登録）。
-3. Actions タブの「Run model on J-Quants data」を手動実行します（頻度・取得開始日・原油の指標を指定可能）。ブランチ `run-request` に何かをプッシュしても既定の設定（週次・Brent・最長期間）で実行されます。
+3. ワークフロー「Run model on J-Quants data」は**平日 19:47（日本時間）に自動で実行**されます（GitHub の混雑状況により開始が遅れることがあります）。Actions タブから手動でも実行でき（頻度・取得開始日・原油の指標を指定可能）、ブランチ `run-request` に何かをプッシュしても既定の設定（週次・Brent・最長期間）で実行されます。
 4. 結果は実行ページの Summary に `report.md` が表示され、グラフと CSV は成果物 `inpex-report` からダウンロードできます（保存期間 14 日）。
-5. レポート・集計表・グラフ・開示ごとの財務値・実行ログはブランチ `actions-results` にも書き込まれます（実行のたびに上書き）。株価の時系列を含む CSV と取得した生データは書き込みません。リポジトリを公開に戻す場合は、このブランチを削除してください。
+5. レポート・集計表・グラフ・開示ごとの財務値・ダッシュボード用データ（`dashboard_data.json`）・実行ログはブランチ `actions-results` にも書き込まれます（1 コミットで上書き）。実行が失敗した場合は前回成功時の結果を残し、`run.log`・`RUN_INFO.txt` と `dashboard_data.json` の `latest_run` だけを更新します。
+6. **`dashboard_data.json` には株価の週次系列（J-Quants のデータ）が含まれます。** リポジトリは非公開のままにしてください。ワークフローはリポジトリが公開（または internal）になっていることを検出すると、実行を止めてブランチ `actions-results` を削除しますが、それまでの間は閲覧できてしまうため、公開に戻す場合は先にこのブランチを削除してください。取得した生データ（`data/`）と `fair_value.csv`・`dataset.csv` はブランチに書き込みません。
+
+### ダッシュボード（claude.ai のページ）
+
+`dashboard/index.html` は、`dashboard_data.json` を表示するページです（データは含みません）。claude.ai のアーティファクト（非公開）として公開し、データはアーティファクトのデータベース（ドキュメント `dashboard/latest`）から読み込みます。
+
+- 株価と理論株価（選択モデル・長期モデル）の推移、乖離率、原油・ドル円の弾性の推移
+- シナリオ計算（原油・ドル円・時点・BPS を指定した理論株価、原油 × ドル円の表）。計算はページ内で `model.predictive_table` と同じ式で行います
+- 予測（50%/90%区間）、アウトオブサンプル検証、PBR・予想PER の推移
+
+データベースへの書き込みは、平日の夜に claude.ai の定期実行（Routine）が行います。ブランチ `actions-results` の `dashboard_data.json` を読み、前回と実行が異なる場合だけデータベースを置き換えます。定期実行は Claude の利用枠を消費します。止める場合は claude.ai の Routine の一覧から削除してください。
+
+ページには J-Quants の株価データが表示されるため、リンクを他の人と共有しないでください。
 
 API キーなしで一連の処理を試す場合は、合成データのデモを実行します（数値は INPEX とは無関係です）。
 
@@ -159,6 +172,7 @@ inpex-predict scenario --oil 75 --usdjpy 145 --anchor-value 2600   # BPS（ま�
 | `phi_profile.csv` | 選択モデルの φ のプロファイル尤度 |
 | `fundamentals.csv` | 開示ごとの BPS・予想EPS の元の値と、モデルで使った値 |
 | `latest_fair_values.csv` | 理論株価を識別できた全モデルの最新の理論株価 |
+| `dashboard_data.json` | ダッシュボード用のデータ（株価・理論株価・弾性の週次系列、選択モデルと長期モデルの最終状態、予測、検証結果、年ごとのバリュエーション） |
 | `valuation_by_year.csv` | 年ごとの PBR・予想PER（中央値と範囲） |
 | `dataset.csv` | 推定に使ったデータ |
 | `model.json` | `scenario` コマンド用の推定結果 |

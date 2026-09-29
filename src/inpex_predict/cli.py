@@ -55,6 +55,7 @@ def _add_model_options(p: argparse.ArgumentParser):
 
 
 def _run_and_report(raw, args, out: Path):
+    from .dashboard import write_dashboard_data
     from .pipeline import run_pipeline
     from .report import write_report
 
@@ -74,6 +75,7 @@ def _run_and_report(raw, args, out: Path):
         end=args.end,
     )
     path = write_report(result, out, oil_grid=args.oil_grid, fx_grid=args.fx_grid)
+    write_dashboard_data(result, out)
     best = result.best
     fv = best.fair_value(smoothed=False).iloc[-1]
     print(f"選択モデル: {result.selected}")

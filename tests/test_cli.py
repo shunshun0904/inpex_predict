@@ -32,6 +32,7 @@ def test_demo_and_scenario(tmp_path, capsys):
         "backtest_metrics.csv",
         "fair_value.png",
         "forecast.png",
+        "dashboard_data.json",
     ):
         assert (out / name).exists(), name
     report = (out / "report.md").read_text(encoding="utf-8")
