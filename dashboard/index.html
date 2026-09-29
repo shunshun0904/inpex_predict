@@ -155,13 +155,13 @@ tr.hl td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .out dt { color: var(--ink-2); }
 .out dd { margin: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .mx-wrap { overflow-x: auto; }
-table.mx { table-layout: fixed; width: 100%; min-width: 300px; }
-table.mx caption { caption-side: top; text-align: left; font-size: 12px; color: var(--ink-2); padding-bottom: 6px; }
+table.mx { table-layout: fixed; width: 100%; min-width: 470px; border-collapse: separate; border-spacing: 0; }
 table.mx th, table.mx td { padding: 0; text-align: center; border: 1px solid var(--panel); }
-table.mx th:first-child { width: 48px; }
+table.mx th:first-child { width: 52px; }
 table.mx thead th { position: static; padding: 4px 2px; font-family: var(--mono); font-size: 11.5px; }
 table.mx tbody th { padding: 4px 6px 4px 0; font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); font-weight: 500; text-align: right; background: var(--panel); }
-.mx button { font: 500 12.5px var(--mono); color: var(--ink); background: transparent; border: 0; width: 100%; padding: 7px 0; cursor: pointer; font-variant-numeric: tabular-nums; }
+table.mx tbody th, table.mx thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--panel); }
+.mx button { font: 500 12px var(--mono); color: var(--ink); background: transparent; border: 0; width: 100%; padding: 6px 0; cursor: pointer; font-variant-numeric: tabular-nums; }
 .mx td.cur button { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 2px; }
 .mx-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); align-items: center; }
 .mx-legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
@@ -286,8 +286,9 @@ footer { margin-top: 28px; font-size: 12px; color: var(--muted); }
           <h3 id="h-mx">原油 × ドル円の理論株価（円）</h3>
           <div class="mx-legend" id="mx-legend"></div>
         </div>
+        <p class="note" id="mx-axes"></p>
         <div class="mx-wrap"><table class="mx" id="mx"></table></div>
-        <p class="note">セルを押すと、その値を上の入力欄に反映します。枠線は入力値に最も近いセル。</p>
+        <p class="note">入力値を中心にした表です。セルを押すと、その値を上の入力欄に反映します（表もその値を中心に作り直します）。枠線は入力値に最も近いセル。</p>
       </div>
     </section>
 
@@ -992,39 +993,48 @@ function syncScenario(editing) {
     + (mdl.level === "rw" ? "選択モデルは評価水準がランダムウォークのため、期間が長いほど区間が広がります。" : "");
   renderMatrix(sc, aLog, price);
 }
+// Brent in 0.5 USD steps (11 rows) and USD/JPY in 0.25 JPY steps (9 columns), centred on the inputs
+const MX = { oilStep: 0.5, oilSide: 5, fxStep: 0.25, fxSide: 4 };
 function renderMatrix(sc, aLog, price) {
   const d = S.d, sc0 = S.scen;
-  const oc = Math.round(sc0.oil / 5) * 5, fc = Math.round(sc0.fx / 5) * 5;
-  const oils = [-30, -20, -10, 0, 10, 20, 30].map(k => oc + k).filter(v => v > 0);
-  const fxs = [-10, -5, 0, 5, 10].map(k => fc + k).filter(v => v > 0);
+  const axis = (v, step, side) => {
+    const c = Math.round(v / step) * step, out = [];
+    for (let k = -side; k <= side; k++) { const x = +(c + k * step).toFixed(2); if (x > 0) out.push(x); }
+    return out;
+  };
+  const oils = axis(sc0.oil, MX.oilStep, MX.oilSide), fxs = axis(sc0.fx, MX.fxStep, MX.fxSide);
   const nearest = (arr, v) => arr.reduce((b, x) => Math.abs(x - v) < Math.abs(b - v) ? x : b, arr[0]);
   const no = nearest(oils, sc0.oil), nf = nearest(fxs, sc0.fx);
+  const grid = oils.map(o => fxs.map(f => scenario(sc, o, f, sc0.h, aLog)));
+  // colour depth relative to the largest difference from the price in the table (at least 3%)
+  const cap = Math.max(0.03, ...grid.flat().map(r => Math.abs(r.fv / price - 1)));
   $("#h-mx").textContent = `${d.oil_name} × ドル円の理論株価（円、${sc0.h ? sc0.h + d.unit + "後" : "現在"}）`;
   const t = $("#mx");
   t.textContent = "";
-  t.append(h("caption", { text: `行: ${d.oil_name}（ドル/バレル）、列: ドル円（円/ドル）` }));
+  $("#mx-axes").textContent = `行: ${d.oil_name}（ドル/バレル、${MX.oilStep}ドル刻み）、列: ドル円（円/ドル、${MX.fxStep}円刻み）`;
+  t.setAttribute("aria-label", `${d.oil_name} × ドル円の理論株価`);
   const hr = h("tr", {}, h("th", { "aria-label": `${d.oil_name}＼ドル円` }));
-  for (const f of fxs) hr.append(h("th", { text: String(f) }));
+  for (const f of fxs) hr.append(h("th", { text: f.toFixed(2) }));
   const tb = h("tbody");
-  for (const o of oils) {
-    const tr = h("tr", {}, h("th", { text: String(o) }));
-    for (const f of fxs) {
-      const r = scenario(sc, o, f, sc0.h, aLog);
+  oils.forEach((o, i) => {
+    const tr = h("tr", {}, h("th", { text: o.toFixed(1) }));
+    fxs.forEach((f, j) => {
+      const r = grid[i][j];
       const up = r.fv / price - 1;
-      const w = Math.min(Math.abs(up) / 0.3, 1) * 42;
-      const b = h("button", { type: "button", "aria-label": `${d.oil_name} ${o}ドル、ドル円 ${f}円: 理論株価 ${yen(r.fv)}円（株価比 ${signed(100 * up)}）`, text: yen(r.fv) });
+      const w = Math.min(Math.abs(up) / cap, 1) * 42;
+      const b = h("button", { type: "button", "aria-label": `${d.oil_name} ${o.toFixed(1)}ドル、ドル円 ${f.toFixed(2)}円: 理論株価 ${yen(r.fv)}円（株価比 ${signed(100 * up)}）`, text: yen(r.fv) });
       b.addEventListener("click", () => { sc0.oil = o; sc0.fx = f; syncScenario(); });
       const td = h("td", { class: o === no && f === nf ? "cur" : null }, b);
       td.style.background = `color-mix(in srgb, var(${up >= 0 ? "--c-price" : "--c-fv"}) ${w.toFixed(0)}%, var(--panel))`;
       tr.append(td);
-    }
+    });
     tb.append(tr);
-  }
+  });
   t.append(h("thead", {}, hr), tb);
   const lg = $("#mx-legend");
   lg.textContent = "";
   lg.append(h("span", {}, h("i", { style: "background: color-mix(in srgb, var(--c-price) 40%, var(--panel))" }), `現在の株価（${yen(price)}円）より高い`),
-            h("span", {}, h("i", { style: "background: color-mix(in srgb, var(--c-fv) 40%, var(--panel))" }), "低い（色の濃さは差の大きさ、30%で最大）"));
+            h("span", {}, h("i", { style: "background: color-mix(in srgb, var(--c-fv) 40%, var(--panel))" }), `低い（色の濃さは差の大きさ、${(100 * cap).toFixed(1)}%で最大）`));
 }
 
 // ------------------------------------------------------------------ forecast
