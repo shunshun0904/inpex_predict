@@ -11,6 +11,7 @@ import pandas as pd
 from .backtest import BacktestConfig, run_backtests, score, select_model
 from .config import FREQ_DEFAULTS
 from .data.dataset import build_dataset, trim_to_anchors
+from .data.fundamentals import disclosure_table
 from .data.store import RawData
 from .model import FittedModel, ModelSpec, fit_model, profile_phi
 
@@ -29,6 +30,8 @@ class RunResult:
     select_by: str
     fitted: dict[str, FittedModel]
     phi_profile: pd.DataFrame = field(default_factory=pd.DataFrame)
+    excluded: list[str] = field(default_factory=list)
+    fundamentals: pd.DataFrame = field(default_factory=pd.DataFrame)
     meta: dict = field(default_factory=dict)
 
     @property
@@ -98,14 +101,18 @@ def run_pipeline(
     cfg = backtest_config(freq, len(table), horizons, min_train, refit_every)
     preds = run_backtests(table, specs, cfg)
     metrics = score(preds)
-    selected = select_model(metrics, select_by)
-    log.info("選択モデル: %s (%s)", selected, select_by)
 
     fitted = {}
     for spec in specs:
         fitted[spec.name] = fit_model(table, spec, n_starts=4)
         if not fitted[spec.name].converged:
             log.warning("%s: 最尤推定が収束判定を満たしていません", spec.name)
+    identified = [name for name, f in fitted.items() if f.fair_value_identified]
+    excluded = [name for name in fitted if name not in identified]
+    if excluded:
+        log.warning("乖離が平均回帰しないため理論株価を識別できないモデルを選択から除外: %s", ", ".join(excluded))
+    selected = select_model(metrics, select_by, candidates=identified or None)
+    log.info("選択モデル: %s (%s)", selected, select_by)
     phi_profile = profile_phi(fitted[selected])
     return RunResult(
         table=table,
@@ -118,6 +125,8 @@ def run_pipeline(
         select_by=select_by,
         fitted=fitted,
         phi_profile=phi_profile,
+        excluded=excluded,
+        fundamentals=disclosure_table(raw.fins) if has_fins else pd.DataFrame(),
         meta=dict(raw.meta or {}),
     )
 

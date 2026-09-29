@@ -57,7 +57,7 @@ def disclosure_values(fins: pd.DataFrame) -> pd.DataFrame:
             FWD_EPS: fwd_eps,
         }
     )
-    return out.sort_values(["disc_date", "disc_time"], kind="stable").reset_index(drop=True)
+    return out.sort_values(["disc_date", "disc_time"], kind="stable")
 
 
 def split_factor_from(trading_days: pd.DatetimeIndex, adj_factor: pd.Series | None) -> pd.Series:
@@ -87,7 +87,7 @@ def point_in_time_fundamentals(
     if fins is None or len(fins) == 0 or len(days) == 0:
         return empty
 
-    values = disclosure_values(fins)
+    values = disclosure_values(fins).reset_index(drop=True)
     # first trading day strictly after the disclosure date
     pos = days.searchsorted(values["disc_date"].to_numpy(), side="right")
     values = values.assign(pos=pos)
@@ -107,3 +107,22 @@ def point_in_time_fundamentals(
         series.loc[known.index.to_numpy()] = known.to_numpy()
         out[col] = series.ffill().to_numpy()
     return out
+
+
+DIAGNOSTIC_COLUMNS = (
+    "DiscDate", "DiscTime", "DocType", "CurPerType", "CurFYSt", "CurFYEn",
+    "EPS", "FEPS", "NxFEPS", "BPS", "TA", "EqAR", "ShOutFY", "TrShFY",
+)
+
+
+def disclosure_table(fins: pd.DataFrame) -> pd.DataFrame:
+    """Raw disclosure fields next to the derived BPS / forward EPS (before split adjustment)."""
+    if fins is None or len(fins) == 0:
+        return pd.DataFrame()
+    df = fins.reset_index(drop=True)
+    derived = disclosure_values(df)  # sorted by disclosure date and time, index = row of df
+    raw = df.loc[derived.index, [c for c in DIAGNOSTIC_COLUMNS if c in df.columns]].copy()
+    raw["DiscDate"] = pd.to_datetime(raw["DiscDate"]).dt.strftime("%Y-%m-%d")
+    raw["bps_used"] = derived[BPS].to_numpy()
+    raw["fwd_eps_used"] = derived[FWD_EPS].to_numpy()
+    return raw.reset_index(drop=True)

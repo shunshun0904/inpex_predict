@@ -58,3 +58,17 @@ def test_mean_reversion_beats_random_walk_on_model_data():
     now = metrics[(metrics["kind"] == "nowcast") & (metrics["model"] == "none-static")].iloc[0]
     assert now["rmse_vs_rw"] < 0.95
     assert select_model(metrics, "forecast_rmse") == "none-static"
+
+
+def test_select_model_respects_candidates():
+    metrics = pd.DataFrame(
+        {
+            "kind": ["nowcast"] * 3,
+            "h": [1, 1, 1],
+            "model": ["a-tvp", "b-tvp", "rw"],
+            "lps": [2.0, 1.5, 1.0],
+            "rmse_vs_rw": [0.8, 0.9, 1.0],
+        }
+    )
+    assert select_model(metrics, "nowcast_lps") == "a-tvp"
+    assert select_model(metrics, "nowcast_lps", candidates=["b-tvp"]) == "b-tvp"

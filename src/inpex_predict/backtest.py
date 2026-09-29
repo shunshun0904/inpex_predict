@@ -224,12 +224,17 @@ def score(preds: pd.DataFrame) -> pd.DataFrame:
 SELECT_CRITERIA = ("nowcast_lps", "nowcast_rmse", "forecast_lps", "forecast_rmse")
 
 
-def select_model(metrics: pd.DataFrame, by: str = "nowcast_lps") -> str:
-    """Best state-space model by the chosen out-of-sample criterion (baselines are excluded)."""
+def select_model(metrics: pd.DataFrame, by: str = "nowcast_lps", candidates=None) -> str:
+    """Best state-space model by the chosen out-of-sample criterion (baselines are excluded).
+
+    ``candidates`` restricts the choice, e.g. to models whose fair value is identified.
+    """
     if by not in SELECT_CRITERIA:
         raise ValueError(f"select-by must be one of {SELECT_CRITERIA}")
     kind, measure = by.split("_")
     m = metrics[(metrics["kind"] == kind) & ~metrics["model"].isin(BASELINES)]
+    if candidates:
+        m = m[m["model"].isin(list(candidates))]
     if m.empty:
         raise ValueError("no state-space model has out-of-sample predictions")
     if measure == "lps":

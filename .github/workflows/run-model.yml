@@ -107,7 +107,7 @@ jobs:
           out="$RUNNER_TEMP/results"
           mkdir -p "$out"
           cp run.log "$out/" 2>/dev/null || true
-          for f in report.md backtest_metrics.csv model_params.csv forecast.csv scenario_grid.csv phi_profile.csv \
+          for f in report.md backtest_metrics.csv model_params.csv forecast.csv scenario_grid.csv phi_profile.csv fundamentals.csv \
                    fair_value.png elasticities.png deviation.png forecast.png; do
             cp "reports/latest/$f" "$out/" 2>/dev/null || true
           done

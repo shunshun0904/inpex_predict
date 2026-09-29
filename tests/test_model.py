@@ -113,3 +113,39 @@ def test_half_life_interval_covers_truth(weekly_table):
     assert low <= fitted.half_life <= high
     T, _ = fitted.matrices()
     assert T[-1, -1] == pytest.approx(fitted.phi)  # profiling leaves the fitted model untouched
+
+
+def test_phi_is_capped_by_the_maximum_half_life():
+    from inpex_predict.model import DynamicFairValueModel
+
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(50, 2)).cumsum(axis=0)
+    model = DynamicFairValueModel(rng.normal(size=50), X, phi_max=0.9)
+    i = model.param_names.index("phi")
+    unconstrained = np.zeros(len(model.param_names))
+    unconstrained[i] = 1e6
+    assert model.transform_params(unconstrained)[i] < 0.9
+    constrained = model.start_params.copy()
+    constrained[i] = 0.85
+    roundtrip = model.transform_params(model.untransform_params(constrained))
+    assert roundtrip[i] == pytest.approx(0.85)
+
+
+def test_random_walk_price_leaves_constant_level_fair_value_unidentified():
+    import pandas as pd
+
+    from inpex_predict.model import MAX_HALF_LIFE_YEARS, periods_per_year
+
+    rng = np.random.default_rng(4)
+    n = 520
+    lo = np.log(70) + np.cumsum(rng.normal(0, 0.045, n))
+    lf = np.log(120) + np.cumsum(rng.normal(0, 0.013, n))
+    y = np.log(2000) + np.cumsum(rng.normal(0, 0.03, n)) + 0.4 * (lo - lo.mean()) + 0.8 * (lf - lf.mean())
+    idx = pd.date_range("2016-01-08", periods=n, freq="W-FRI")
+    table = pd.DataFrame({"log_price": y, "log_oil": lo, "log_usdjpy": lf, "price": np.exp(y)}, index=idx)
+    fitted = fit_model(table, ModelSpec("none", tvp=False, level="const"), n_starts=4)
+    phi_cap = phi_for_half_life(MAX_HALF_LIFE_YEARS, periods_per_year(idx))
+    assert fitted.phi <= phi_cap + 1e-12
+    assert not fitted.fair_value_identified
+    # the random-walk level version of the same data is identified
+    assert fit_model(table, ModelSpec("none", tvp=False), n_starts=4).fair_value_identified

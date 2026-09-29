@@ -4,7 +4,7 @@ Sources are tried in this order until one answers:
 
 1. FRED API (``api.stlouisfed.org``), when the environment variable ``FRED_API_KEY`` is set.
 2. FRED CSV download (``fredgraph.csv``), no key needed. It is known not to answer requests
-   from some cloud hosts such as GitHub Actions runners, so it gets a short timeout.
+   from some cloud hosts, so it gets a short timeout and is skipped on GitHub Actions.
 3. Keyless official fallbacks:
    * crude oil: EIA spot price history (``RBRTEd.xls`` for Brent, ``RWTCd.xls`` for WTI);
    * USD/JPY: ECB euro reference rates, USD/JPY = (JPY per EUR) / (USD per EUR).
@@ -180,8 +180,11 @@ def fetch_market(oil: str = "brent", *, session: requests.Session | None = None)
     if key:
         oil_attempts.append((f"FRED API {oil_id}", lambda: fetch_fred_api(oil_id, key, session=sess)))
         fx_attempts.append((f"FRED API {fx_id}", lambda: fetch_fred_api(fx_id, key, session=sess)))
-    oil_attempts.append((f"FRED {oil_id}", lambda: fetch_fred(oil_id, session=sess)))
-    fx_attempts.append((f"FRED {fx_id}", lambda: fetch_fred(fx_id, session=sess)))
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        log.info("GitHub Actions 上では FRED の CSV 配布（応答しないことが多い）を使いません")
+    else:
+        oil_attempts.append((f"FRED {oil_id}", lambda: fetch_fred(oil_id, session=sess)))
+        fx_attempts.append((f"FRED {fx_id}", lambda: fetch_fred(fx_id, session=sess)))
     oil_attempts.append((f"EIA {EIA_CODES[oil]}d.xls", lambda: fetch_eia_spot(oil, session=sess)))
     fx_attempts.append(("ECB euro reference rates (JPY/EUR ÷ USD/EUR)", lambda: fetch_ecb_usdjpy(session=sess)))
 

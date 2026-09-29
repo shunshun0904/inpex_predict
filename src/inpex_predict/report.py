@@ -14,7 +14,13 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from .config import ANCHOR_LABELS_JA, FREQ_DEFAULTS  # noqa: E402
-from .model import FittedModel, ModelSpec, half_life_interval  # noqa: E402
+from .model import (  # noqa: E402
+    MAX_HALF_LIFE_YEARS,
+    UNIDENTIFIED_HALF_LIFE_YEARS,
+    FittedModel,
+    ModelSpec,
+    half_life_interval,
+)
 from .pipeline import RunResult, scenario_grids  # noqa: E402
 
 # chart palette (validated: two categorical slots, light surface)
@@ -183,6 +189,7 @@ def params_frame(fitted: dict[str, FittedModel]) -> pd.DataFrame:
                 "half_life": f.half_life if f.has_deviation else np.nan,
                 "beta_oil_last": states["beta_oil"],
                 "beta_usdjpy_last": states["beta_usdjpy"],
+                "fair_value_identified": f.fair_value_identified,
                 "converged": f.converged,
             }
         )
@@ -252,6 +259,8 @@ def write_report(result: RunResult, out_dir: str | Path, *, oil_grid=None, fx_gr
     params.to_csv(out / "model_params.csv", index=False, float_format="%.6g")
     if len(result.phi_profile):
         result.phi_profile.to_csv(out / "phi_profile.csv", index=False, float_format="%.6g")
+    if len(result.fundamentals):
+        result.fundamentals.to_csv(out / "fundamentals.csv", index=False, float_format="%.6g")
 
     horizons = list(result.cfg.horizons)
     fc = best.forecast([0, *horizons])
@@ -297,7 +306,13 @@ def write_report(result: RunResult, out_dir: str | Path, *, oil_grid=None, fx_gr
         "",
         "## 結論",
         "",
-        f"- **選択モデル**: {model_label(result.selected)}（`{result.selected}`、選定基準 `{result.select_by}`）",
+        f"- **選択モデル**: {model_label(result.selected)}（`{result.selected}`、選定基準 `{result.select_by}`）"
+        + (
+            f"。乖離が平均回帰せず理論株価を識別できない {len(result.excluded)} モデル"
+            f"（{', '.join(f'`{m}`' for m in result.excluded)}）は選択対象から除外"
+            if result.excluded
+            else ""
+        ),
         f"- **最新の理論株価**: {_fmt_yen(last['fair_value'])} 円（90%区間 {_fmt_yen(last['fair_value_lo90'])}〜{_fmt_yen(last['fair_value_hi90'])} 円）"
         f"。実際の株価 {_fmt_yen(last['price'])} 円との乖離は {_fmt(last['deviation_pct'], 1)}%（{_fmt(last['deviation_z'], 2)}σ）。",
     ]
@@ -389,6 +404,7 @@ def write_report(result: RunResult, out_dir: str | Path, *, oil_grid=None, fx_gr
             "乖離の標準偏差": [_fmt(v, 3) for v in ptab["deviation_sd"]],
             "原油弾性(最新)": [_fmt(v, 2) for v in ptab["beta_oil_last"]],
             "ドル円弾性(最新)": [_fmt(v, 2) for v in ptab["beta_usdjpy_last"]],
+            "理論株価": ["識別可" if v else "識別不可" for v in ptab["fair_value_identified"]],
         }
     )
     lines += [
@@ -396,6 +412,8 @@ def write_report(result: RunResult, out_dir: str | Path, *, oil_grid=None, fx_gr
         "",
         "σ はいずれも1期間あたりの標準偏差（対数）。弾性の変動が 0 に近い場合、弾性はほぼ一定と推定されています。"
         "乖離の標準偏差が 0.01 未満のモデルは乖離成分がほぼ 0 と推定されたもので、φ と半減期は識別できないため「–」としています。"
+        f"φ は半減期 {MAX_HALF_LIFE_YEARS:g} 年を上限に推定し、半減期が {UNIDENTIFIED_HALF_LIFE_YEARS:g} 年以上のモデルは"
+        "乖離が平均回帰するとは言えないため「理論株価: 識別不可」とし、モデル選択の対象から外しています。"
         "対数尤度・AIC は同じ対数株価に対する値ですが、PERモデルは予想EPSが負の期間を欠測として扱うため厳密には比較できません。",
         "",
         "![elasticities](elasticities.png)",
@@ -467,7 +485,8 @@ def write_report(result: RunResult, out_dir: str | Path, *, oil_grid=None, fx_gr
         "## 出力ファイル",
         "",
         "`fair_value.csv`（理論株価・乖離・弾性の時系列）、`forecast.csv`、`scenario_grid.csv`、`backtest_metrics.csv`、"
-        "`backtest_predictions.csv`、`model_params.csv`、`phi_profile.csv`（φ のプロファイル尤度）、`dataset.csv`、"
+        "`backtest_predictions.csv`、`model_params.csv`、`phi_profile.csv`（φ のプロファイル尤度）、"
+        "`fundamentals.csv`（開示ごとの BPS・予想EPS と使用値）、`dataset.csv`、"
         "`model.json`（scenario コマンド用）",
         "",
     ]

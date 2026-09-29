@@ -45,6 +45,10 @@ START_HALF_LIVES_YEARS = (0.25, 0.08, 1.0, 0.02)
 PROFILE_HALF_LIVES_YEARS = (0.01, 0.02, 0.04, 0.08, 0.15, 0.25, 0.5, 1.0, 2.0, 5.0)
 # a deviation from fair value with an unconditional s.d. below 1% (log) is treated as absent
 MIN_DEVIATION_SD = 0.01
+# upper bound of the deviation's half-life in estimation (phi < 1 keeps the model identified)
+MAX_HALF_LIFE_YEARS = 5.0
+# a deviation this persistent does not revert in any useful sense: the fair value is not identified
+UNIDENTIFIED_HALF_LIFE_YEARS = 2.5
 
 
 @dataclass(frozen=True)
@@ -88,7 +92,17 @@ class DynamicFairValueModel(MLEModel):
     """statsmodels implementation of the model described in the module docstring."""
 
     def __init__(
-        self, endog, exog, anchor=None, *, tvp=True, level_rw=True, ar=True, noise=False, x_center=None
+        self,
+        endog,
+        exog,
+        anchor=None,
+        *,
+        tvp=True,
+        level_rw=True,
+        ar=True,
+        noise=False,
+        x_center=None,
+        phi_max: float = 0.9999,
     ):
         exog = np.asarray(exog, dtype=float)
         if exog.ndim == 1:
@@ -98,6 +112,7 @@ class DynamicFairValueModel(MLEModel):
         if not np.all(np.isfinite(exog)):
             raise ValueError("exog must not contain missing values")
         self.k_x, self.tvp, self.level_rw, self.ar, self.noise = k_x, tvp, level_rw, ar, noise
+        self.phi_max = float(min(max(phi_max, 0.5), 0.999999))
         k_states = 1 + k_x + (1 if ar else 0)
         super().__init__(endog, k_states=k_states)
 
@@ -156,7 +171,7 @@ class DynamicFairValueModel(MLEModel):
         constrained = unconstrained**2
         if self._phi_index is not None:
             i = self._phi_index
-            constrained[i] = constrain_stationary_univariate(unconstrained[i : i + 1])[0]
+            constrained[i] = self.phi_max * constrain_stationary_univariate(unconstrained[i : i + 1])[0]
         return constrained
 
     def untransform_params(self, constrained):
@@ -164,7 +179,8 @@ class DynamicFairValueModel(MLEModel):
         unconstrained = np.sqrt(np.abs(constrained))
         if self._phi_index is not None:
             i = self._phi_index
-            unconstrained[i] = unconstrain_stationary_univariate(constrained[i : i + 1])[0]
+            scaled = np.clip(constrained[i : i + 1] / self.phi_max, -0.999999, 0.999999)
+            unconstrained[i] = unconstrain_stationary_univariate(scaled)[0]
         return unconstrained
 
     def update(self, params, **kwargs):
@@ -363,6 +379,18 @@ class FittedModel:
         return float(np.sqrt(self.params["sigma2.dev"] / max(1 - phi**2, 1e-12)))
 
     @property
+    def periods_per_year(self) -> float:
+        return periods_per_year(self.table.index)
+
+    @property
+    def fair_value_identified(self) -> bool:
+        """False when the deviation is so persistent (half-life of 2.5 years or more) that it does not
+        revert to the fair value in any useful sense; the fair value is then not identified."""
+        if not self.spec.ar or not self.has_deviation:
+            return True
+        return not (self.half_life >= UNIDENTIFIED_HALF_LIFE_YEARS * self.periods_per_year or self.phi >= 1)
+
+    @property
     def has_deviation(self) -> bool:
         """False when the AR(1) deviation collapsed to (almost) zero, i.e. phi is not identified."""
         return bool(self.spec.ar and self.deviation_sd >= MIN_DEVIATION_SD)
@@ -502,8 +530,17 @@ class FittedModel:
 # ---------------------------------------------------------------------------------------------
 def _build(table, spec, x_cols, x_center):
     y, X, a, valid = model_arrays(table, spec.anchor, x_cols)
+    phi_max = phi_for_half_life(MAX_HALF_LIFE_YEARS, periods_per_year(table.index))
     model = DynamicFairValueModel(
-        y, X, a, tvp=spec.tvp, level_rw=spec.level == "rw", ar=spec.ar, noise=spec.noise, x_center=x_center
+        y,
+        X,
+        a,
+        tvp=spec.tvp,
+        level_rw=spec.level == "rw",
+        ar=spec.ar,
+        noise=spec.noise,
+        x_center=x_center,
+        phi_max=phi_max,
     )
     return y, X, a, valid, model
 
