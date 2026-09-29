@@ -213,6 +213,49 @@ def _metrics_md(metrics: pd.DataFrame, kind: str, h: int, unit: str) -> str:
     return f"評価件数: {n}\n\n" + _md_table(out)
 
 
+def latest_fair_values(result: RunResult) -> pd.DataFrame:
+    """Latest real-time fair value of every model whose fair value is identified."""
+    now = result.metrics[result.metrics["kind"] == "nowcast"].set_index("model")["lps"]
+    rows = []
+    for name, f in result.fitted.items():
+        if not f.fair_value_identified:
+            continue
+        last = f.fair_value(smoothed=False).iloc[-1]
+        rows.append(
+            {
+                "model": name,
+                "fair_value": last["fair_value"],
+                "fair_value_lo90": last["fair_value_lo90"],
+                "fair_value_hi90": last["fair_value_hi90"],
+                "deviation_pct": last["deviation_pct"],
+                "half_life": f.half_life if f.has_deviation else np.nan,
+                "nowcast_lps": now.get(name, np.nan),
+            }
+        )
+    return pd.DataFrame(rows).sort_values("nowcast_lps", ascending=False).reset_index(drop=True)
+
+
+def valuation_by_year(table: pd.DataFrame) -> pd.DataFrame:
+    """PBR (price / BPS) and forward PER (price / company forecast EPS) summarised per year."""
+    eps = table["fwd_eps"].where(table["fwd_eps"] > 0)
+    df = pd.DataFrame({"pbr": table["price"] / table["bps"], "per": table["price"] / eps}, index=table.index)
+    g = df.groupby(df.index.year)
+    out = pd.DataFrame(
+        {
+            "periods": g.size(),
+            "pbr_median": g["pbr"].median(),
+            "pbr_min": g["pbr"].min(),
+            "pbr_max": g["pbr"].max(),
+            "per_median": g["per"].median(),
+            "per_min": g["per"].min(),
+            "per_max": g["per"].max(),
+            "per_missing": g["per"].apply(lambda v: int(v.isna().sum())),
+        }
+    )
+    out.index.name = "year"
+    return out.reset_index()
+
+
 # ---------------------------------------------------------------------------------------------
 # report
 # ---------------------------------------------------------------------------------------------
@@ -261,6 +304,10 @@ def write_report(result: RunResult, out_dir: str | Path, *, oil_grid=None, fx_gr
         result.phi_profile.to_csv(out / "phi_profile.csv", index=False, float_format="%.6g")
     if len(result.fundamentals):
         result.fundamentals.to_csv(out / "fundamentals.csv", index=False, float_format="%.6g")
+    latest = latest_fair_values(result)
+    latest.to_csv(out / "latest_fair_values.csv", index=False, float_format="%.6g")
+    valuation = valuation_by_year(result.table)
+    valuation.to_csv(out / "valuation_by_year.csv", index=False, float_format="%.6g")
 
     horizons = list(result.cfg.horizons)
     fc = best.forecast([0, *horizons])
@@ -420,6 +467,28 @@ def write_report(result: RunResult, out_dir: str | Path, *, oil_grid=None, fx_gr
         "",
         "![deviation](deviation.png)",
         "",
+        "### 2-2. 最新の理論株価（理論株価を識別できたモデル別）",
+        "",
+        "モデルの仮定によって理論株価がどれだけ変わるかを示します（ナウキャストの対数予測密度が高い順）。"
+        "評価水準がランダムウォークのモデルは水準が株価に追随するため、理論株価は株価に近くなります。"
+        "水準一定のモデルは、長期的に一定の関係へ戻ると仮定した場合の理論株価です。",
+        "",
+        _md_table(
+            pd.DataFrame(
+                {
+                    "モデル": [f"{model_label(m)} (`{m}`)" for m in latest["model"]],
+                    "理論株価(円)": [_fmt_yen(v) for v in latest["fair_value"]],
+                    "90%区間(円)": [
+                        f"{_fmt_yen(a)}〜{_fmt_yen(b)}" for a, b in zip(latest["fair_value_lo90"], latest["fair_value_hi90"])
+                    ],
+                    "株価との乖離(%)": [_fmt(v, 1) for v in latest["deviation_pct"]],
+                    f"半減期({unit})": [_fmt(v, 1) for v in latest["half_life"]],
+                }
+            )
+        )
+        if len(latest)
+        else "（識別できたモデルがありません）",
+        "",
         f"## 3. 予測（{model_label(result.selected)}）",
         "",
     ]
@@ -458,8 +527,27 @@ def write_report(result: RunResult, out_dir: str | Path, *, oil_grid=None, fx_gr
         "bps": "a_t = log BPS（左辺は log PBR を説明）",
         "eps": "a_t = log 予想EPS（左辺は log 予想PER を説明）",
     }
+    val_md = pd.DataFrame(
+        {
+            "年": [str(y) for y in valuation["year"]],
+            "PBR 中央値": [_fmt(v, 2) for v in valuation["pbr_median"]],
+            "PBR 範囲": [f"{_fmt(a, 2)}〜{_fmt(b, 2)}" for a, b in zip(valuation["pbr_min"], valuation["pbr_max"])],
+            "予想PER 中央値": [_fmt(v, 1) for v in valuation["per_median"]],
+            "予想PER 範囲": [f"{_fmt(a, 1)}〜{_fmt(b, 1)}" for a, b in zip(valuation["per_min"], valuation["per_max"])],
+            "予想EPSが負・未開示の期間数": [str(v) for v in valuation["per_missing"]],
+        }
+    )
     lines += [
-        "## 5. モデルの定義",
+        "## 5. バリュエーションの推移（年ごと）",
+        "",
+        "PBR = 株価 ÷ BPS、予想PER = 株価 ÷ 会社予想EPS（予想EPSが負または未開示の期間は除外）。"
+        "いずれも開示日の翌営業日以降に使える値で計算しています。",
+        "",
+        _md_table(val_md) if len(val_md) else "（財務データがありません）",
+        "",
+    ]
+    lines += [
+        "## 6. モデルの定義",
         "",
         "```",
         "log 株価_t = a_t + μ_t + β_oil,t (log 原油_t − 平均) + β_fx,t (log ドル円_t − 平均) + c_t",
@@ -474,7 +562,7 @@ def write_report(result: RunResult, out_dir: str | Path, *, oil_grid=None, fx_gr
         "パラメータ（各ノイズの分散と φ）はカルマンフィルタによる最尤法で推定しています。"
         "μ と β の初期値は散漫事前分布（exact diffuse）、c は定常分布で初期化しています。",
         "",
-        "## 6. データの時点と注意事項",
+        "## 7. データの時点と注意事項",
         "",
         "- 東京の終値（15:30）には、その日より前の日付のニューヨーク時間の原油・ドル円の値を対応させています（先読みなし）。",
         "- BPS・予想EPSは決算短信の開示日の翌営業日から使用し、株式分割は J-Quants の調整係数（AdjFactor）で株価と同じ基準にそろえています。",
@@ -486,7 +574,7 @@ def write_report(result: RunResult, out_dir: str | Path, *, oil_grid=None, fx_gr
         "",
         "`fair_value.csv`（理論株価・乖離・弾性の時系列）、`forecast.csv`、`scenario_grid.csv`、`backtest_metrics.csv`、"
         "`backtest_predictions.csv`、`model_params.csv`、`phi_profile.csv`（φ のプロファイル尤度）、"
-        "`fundamentals.csv`（開示ごとの BPS・予想EPS と使用値）、`dataset.csv`、"
+        "`fundamentals.csv`（開示ごとの BPS・予想EPS と使用値）、`latest_fair_values.csv`、`valuation_by_year.csv`、`dataset.csv`、"
         "`model.json`（scenario コマンド用）",
         "",
     ]

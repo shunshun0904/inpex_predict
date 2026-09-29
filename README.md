@@ -150,7 +150,7 @@ inpex-predict scenario --oil 75 --usdjpy 145 --anchor-value 2600   # BPS（ま�
 
 | ファイル | 内容 |
 |---|---|
-| `report.md` | 結論、モデル比較、推定結果、予測、シナリオ表、モデルの定義 |
+| `report.md` | 結論、モデル比較、推定結果、モデル別の理論株価、予測、シナリオ表、年ごとのバリュエーション、モデルの定義 |
 | `fair_value.csv` | 株価、理論株価（リアルタイム・事後）、乖離、弾性の時系列 |
 | `forecast.csv` | h 期先の予測分布 |
 | `scenario_grid.csv` | 原油 × ドル円の理論株価 |
@@ -158,6 +158,8 @@ inpex-predict scenario --oil 75 --usdjpy 145 --anchor-value 2600   # BPS（ま�
 | `model_params.csv` | 全モデルの推定パラメータ |
 | `phi_profile.csv` | 選択モデルの φ のプロファイル尤度 |
 | `fundamentals.csv` | 開示ごとの BPS・予想EPS の元の値と、モデルで使った値 |
+| `latest_fair_values.csv` | 理論株価を識別できた全モデルの最新の理論株価 |
+| `valuation_by_year.csv` | 年ごとの PBR・予想PER（中央値と範囲） |
 | `dataset.csv` | 推定に使ったデータ |
 | `model.json` | `scenario` コマンド用の推定結果 |
 | `*.png` | 株価と理論株価、弾性、乖離、予測 |
