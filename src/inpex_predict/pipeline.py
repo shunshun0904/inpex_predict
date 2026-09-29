@@ -12,7 +12,7 @@ from .backtest import BacktestConfig, run_backtests, score, select_model
 from .config import FREQ_DEFAULTS
 from .data.dataset import build_dataset, trim_to_anchors
 from .data.store import RawData
-from .model import FittedModel, ModelSpec, fit_model
+from .model import FittedModel, ModelSpec, fit_model, profile_phi
 
 log = logging.getLogger(__name__)
 
@@ -28,6 +28,7 @@ class RunResult:
     selected: str
     select_by: str
     fitted: dict[str, FittedModel]
+    phi_profile: pd.DataFrame = field(default_factory=pd.DataFrame)
     meta: dict = field(default_factory=dict)
 
     @property
@@ -105,6 +106,7 @@ def run_pipeline(
         fitted[spec.name] = fit_model(table, spec, n_starts=4)
         if not fitted[spec.name].converged:
             log.warning("%s: 最尤推定が収束判定を満たしていません", spec.name)
+    phi_profile = profile_phi(fitted[selected])
     return RunResult(
         table=table,
         freq=freq,
@@ -115,6 +117,7 @@ def run_pipeline(
         selected=selected,
         select_by=select_by,
         fitted=fitted,
+        phi_profile=phi_profile,
         meta=dict(raw.meta or {}),
     )
 

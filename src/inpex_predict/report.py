@@ -13,9 +13,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from .backtest import BASELINES  # noqa: E402
 from .config import ANCHOR_LABELS_JA, FREQ_DEFAULTS  # noqa: E402
-from .model import FittedModel, ModelSpec  # noqa: E402
+from .model import FittedModel, ModelSpec, half_life_interval  # noqa: E402
 from .pipeline import RunResult, scenario_grids  # noqa: E402
 
 # chart palette (validated: two categorical slots, light surface)
@@ -251,6 +250,8 @@ def write_report(result: RunResult, out_dir: str | Path, *, oil_grid=None, fx_gr
     result.metrics.to_csv(out / "backtest_metrics.csv", index=False, float_format="%.6g")
     params = params_frame(result.fitted)
     params.to_csv(out / "model_params.csv", index=False, float_format="%.6g")
+    if len(result.phi_profile):
+        result.phi_profile.to_csv(out / "phi_profile.csv", index=False, float_format="%.6g")
 
     horizons = list(result.cfg.horizons)
     fc = best.forecast([0, *horizons])
@@ -301,9 +302,16 @@ def write_report(result: RunResult, out_dir: str | Path, *, oil_grid=None, fx_gr
         f"。実際の株価 {_fmt_yen(last['price'])} 円との乖離は {_fmt(last['deviation_pct'], 1)}%（{_fmt(last['deviation_z'], 2)}σ）。",
     ]
     if best.has_deviation:
+        low, high, low_open, high_open = half_life_interval(result.phi_profile)
+        if np.isfinite(low):
+            low_txt = f"{_fmt(low, 1)} {unit}" + ("以下" if low_open else "")
+            high_txt = f"{_fmt(high, 1)} {unit}" + ("以上（上限は特定できず）" if high_open else "")
+            ci = f"、95%信頼区間 {low_txt}〜{high_txt}（プロファイル尤度）"
+        else:
+            ci = ""
         lines.append(
-            f"- **乖離の平均回帰**: φ = {_fmt(best.phi, 3)}、半減期 {_fmt(best.half_life, 1)} {unit}"
-            f"（乖離が半分になるまでの期間の推定値）。"
+            f"- **乖離の平均回帰**: φ = {_fmt(best.phi, 3)}、半減期 {_fmt(best.half_life, 1)} {unit}{ci}"
+            f"。半減期は乖離が半分になるまでの期間の推定値です。"
         )
     elif best.spec.ar:
         lines.append(
@@ -339,7 +347,7 @@ def write_report(result: RunResult, out_dir: str | Path, *, oil_grid=None, fx_gr
             if len(wins)
             else "いずれの期間でもランダムウォークを有意に上回ってはいません（乖離の平均回帰による予測力は確認できていません）"
         )
-        lines.append(f"- **予測力（アウトオブサンプル）**: RMSE はランダムウォークの " + "、".join(parts) + f"。{verdict}。")
+        lines.append("- **予測力（アウトオブサンプル）**: RMSE はランダムウォークの " + "、".join(parts) + f"。{verdict}。")
     lines.append("")
 
     lines += [
@@ -459,7 +467,8 @@ def write_report(result: RunResult, out_dir: str | Path, *, oil_grid=None, fx_gr
         "## 出力ファイル",
         "",
         "`fair_value.csv`（理論株価・乖離・弾性の時系列）、`forecast.csv`、`scenario_grid.csv`、`backtest_metrics.csv`、"
-        "`backtest_predictions.csv`、`model_params.csv`、`dataset.csv`、`model.json`（scenario コマンド用）",
+        "`backtest_predictions.csv`、`model_params.csv`、`phi_profile.csv`（φ のプロファイル尤度）、`dataset.csv`、"
+        "`model.json`（scenario コマンド用）",
         "",
     ]
     report_path = out / "report.md"

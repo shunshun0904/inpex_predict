@@ -4,7 +4,10 @@ import pytest
 from inpex_predict.model import (
     ModelSpec,
     fit_model,
+    half_life_interval,
     observation_moments,
+    phi_for_half_life,
+    profile_phi,
     propagate,
     scenario_from_artifact,
 )
@@ -94,3 +97,19 @@ def test_scenario_grid_is_monotone_in_positive_elasticities(weekly_table):
     pivot = grid.pivot(index="oil", columns="usdjpy", values="fair_value")
     assert np.all(np.diff(pivot.to_numpy(), axis=0) > 0)
     assert np.all(np.diff(pivot.to_numpy(), axis=1) > 0)
+
+
+def test_phi_for_half_life():
+    assert phi_for_half_life(1.0, 52) ** 52 == pytest.approx(0.5)
+
+
+def test_half_life_interval_covers_truth(weekly_table):
+    fitted = fit_model(weekly_table, ModelSpec("none", tvp=False), n_starts=4)
+    profile = profile_phi(fitted)
+    low, high, low_open, high_open = half_life_interval(profile)
+    true_half_life = np.log(0.5) / np.log(0.8)
+    assert low < true_half_life < high
+    assert not low_open and not high_open
+    assert low <= fitted.half_life <= high
+    T, _ = fitted.matrices()
+    assert T[-1, -1] == pytest.approx(fitted.phi)  # profiling leaves the fitted model untouched

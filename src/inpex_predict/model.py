@@ -39,6 +39,10 @@ from .config import LOG_PRICE
 from .data.dataset import ANCHOR_COLS, X_COLS
 
 X_LABELS = {"log_oil": "oil", "log_usdjpy": "usdjpy"}
+# half-lives (years) of the deviation used as starting values, most plausible first
+START_HALF_LIVES_YEARS = (0.25, 0.08, 1.0, 0.02)
+# half-lives (years) at which the profile likelihood of phi is evaluated
+PROFILE_HALF_LIVES_YEARS = (0.01, 0.02, 0.04, 0.08, 0.15, 0.25, 0.5, 1.0, 2.0, 5.0)
 # a deviation from fair value with an unconditional s.d. below 1% (log) is treated as absent
 MIN_DEVIATION_SD = 0.01
 
@@ -504,19 +508,40 @@ def _build(table, spec, x_cols, x_center):
     return y, X, a, valid, model
 
 
-def _candidate_starts(model: DynamicFairValueModel, start_params) -> list[np.ndarray]:
+def periods_per_year(index) -> float:
+    """Observed number of periods per year of a date index (about 245 daily, 52 weekly, 12 monthly)."""
+    idx = pd.DatetimeIndex(index)
+    span_years = (idx[-1] - idx[0]).days / 365.25 if len(idx) > 1 else 0.0
+    return (len(idx) - 1) / span_years if span_years > 0 else 52.0
+
+
+def phi_for_half_life(half_life_years: float, ppy: float) -> float:
+    """AR(1) coefficient whose half-life is ``half_life_years`` at ``ppy`` periods per year."""
+    return float(0.5 ** (1.0 / max(half_life_years * ppy, 1e-3)))
+
+
+def _candidate_starts(model: DynamicFairValueModel, start_params, ppy: float) -> list[np.ndarray]:
+    """Starting values: the warm start (if any), then the default with phi set to several half-lives.
+
+    The likelihood is often flat in phi, so the optimiser tends to stay near the starting phi;
+    starting from several half-lives makes the search over phi explicit.
+    """
     base = model.start_params
+    names = model.param_names
     starts = []
     if start_params is not None and len(start_params) == len(base):
         starts.append(np.asarray(start_params, dtype=float))
-    starts.append(base)
-    names = model.param_names
-    for phi, level_scale in ((0.95, 0.2), (0.5, 1.5)):
+    if "phi" not in names:
+        starts.append(base)
+        for scale in (0.2, 1.5):
+            alt = base.copy()
+            if "sigma2.level" in names:
+                alt[names.index("sigma2.level")] *= scale
+            starts.append(alt)
+        return starts
+    for half_life in START_HALF_LIVES_YEARS:
         alt = base.copy()
-        if "sigma2.level" in names:
-            alt[names.index("sigma2.level")] *= level_scale
-        if "phi" in names:
-            alt[names.index("phi")] = phi
+        alt[names.index("phi")] = phi_for_half_life(half_life, ppy)
         starts.append(alt)
     return starts
 
@@ -536,7 +561,8 @@ def fit_model(
     if valid.sum() < 10 + model.k_states:
         raise ValueError(f"{spec.name}: 観測数が少なすぎます ({int(valid.sum())})")
     runs = []  # (llf, converged, result)
-    for start in _candidate_starts(model, start_params)[: max(n_starts, 1)]:
+    ppy = periods_per_year(table.index)
+    for start in _candidate_starts(model, start_params, ppy)[: max(n_starts, 1)]:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             try:
@@ -599,3 +625,65 @@ def filter_model(
         model=model,
         result=result,
     )
+
+
+def profile_phi(fitted: FittedModel, half_lives_years=PROFILE_HALF_LIVES_YEARS) -> pd.DataFrame:
+    """Profile log-likelihood of phi: phi fixed at a grid of half-lives, other parameters re-estimated.
+
+    Returns one row per grid point plus the unrestricted estimate, sorted by phi.
+    """
+    cols = ["phi", "half_life_periods", "loglik", "mle"]
+    if not fitted.spec.ar:
+        return pd.DataFrame(columns=cols)
+    ppy = periods_per_year(fitted.table.index)
+    # a separate model instance keeps the matrices of ``fitted`` at its estimate
+    _, _, _, _, model = _build(fitted.table, fitted.spec, fitted.x_cols, fitted.x_center)
+    names = model.param_names
+    base = fitted.params.to_numpy().copy()
+    rows = [{"phi": fitted.phi, "loglik": fitted.llf, "mle": True}]
+    for half_life in half_lives_years:
+        phi = phi_for_half_life(half_life, ppy)
+        start = np.delete(base, names.index("phi"))  # free parameters only
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                with model.fix_params({"phi": phi}):
+                    res = model.fit(start_params=start, disp=False, maxiter=500, cov_type="none")
+            except (np.linalg.LinAlgError, ValueError):
+                continue
+        rows.append({"phi": phi, "loglik": float(res.llf), "mle": False})
+    out = pd.DataFrame(rows).sort_values("phi").reset_index(drop=True)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out["half_life_periods"] = np.where(
+            (out["phi"] > 0) & (out["phi"] < 1), np.log(0.5) / np.log(out["phi"].clip(1e-12, 1 - 1e-12)), np.nan
+        )
+    return out[cols]
+
+
+def half_life_interval(profile: pd.DataFrame, level: float = 0.95):
+    """Likelihood-ratio interval of the half-life from a profile.
+
+    The crossing of the profile with the chi-square threshold is interpolated linearly on the
+    log half-life axis. Returns (low, high, low_open, high_open); ``*_open`` is True when the
+    profile stays above the threshold up to the edge of the grid, i.e. the data do not bound the
+    half-life on that side (the edge value is then returned).
+    """
+    prof = profile.dropna(subset=["half_life_periods"]).sort_values("half_life_periods").reset_index(drop=True)
+    if prof.empty:
+        return float("nan"), float("nan"), True, True
+    from scipy.stats import chi2
+
+    threshold = prof["loglik"].max() - chi2.ppf(level, 1) / 2
+    x = np.log(prof["half_life_periods"].to_numpy())
+    ll = prof["loglik"].to_numpy()
+    inside = np.flatnonzero(ll >= threshold)
+    first, last = int(inside[0]), int(inside[-1])
+
+    def crossing(i_out, i_in):
+        w = (threshold - ll[i_out]) / (ll[i_in] - ll[i_out])
+        return float(np.exp(x[i_out] + w * (x[i_in] - x[i_out])))
+
+    low_open, high_open = first == 0, last == len(prof) - 1
+    low = float(np.exp(x[0])) if low_open else crossing(first - 1, first)
+    high = float(np.exp(x[-1])) if high_open else crossing(last + 1, last)
+    return low, high, low_open, high_open

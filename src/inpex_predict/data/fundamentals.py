@@ -5,7 +5,7 @@
   quarterly reports allow.
 * Forward EPS: the company forecast for the fiscal year in progress. Full-year reports
   carry the new year's forecast in ``NxFEPS``; quarterly reports and forecast revisions
-  carry it in ``FEPS``.
+  carry it in ``FEPS`` (``NxFEPS`` is also used whenever ``FEPS`` is empty).
 
 A disclosure is used from the first trading day strictly after its disclosure date, so no
 information reaches the model before the market could trade on it. Per-share values are
@@ -46,7 +46,7 @@ def disclosure_values(fins: pd.DataFrame) -> pd.DataFrame:
 
     feps = _num(df, "FEPS")
     next_feps = _num(df, "NxFEPS")
-    use_next = (period_type == "FY") & next_feps.notna()
+    use_next = ((period_type == "FY") & next_feps.notna()) | (feps.isna() & next_feps.notna())
     fwd_eps = next_feps.where(use_next, feps)
 
     out = pd.DataFrame(
@@ -91,7 +91,7 @@ def point_in_time_fundamentals(
     # first trading day strictly after the disclosure date
     pos = days.searchsorted(values["disc_date"].to_numpy(), side="right")
     values = values.assign(pos=pos)
-    values = values[values["pos"] < len(days)]
+    values = values[values["pos"] < len(days)].copy()
     if values.empty:
         return empty
 

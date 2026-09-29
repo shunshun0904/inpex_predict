@@ -83,3 +83,10 @@ def test_build_dataset_recovers_synthetic_bps(synthetic_raw):
     # weekly rows are Tokyo trading days and drivers are present
     assert table[["log_oil", "log_usdjpy", "log_price"]].notna().all().all()
     assert table.index.is_monotonic_increasing
+
+
+def test_forward_eps_falls_back_to_next_year_forecast():
+    fins = pd.DataFrame(
+        [{"DiscDate": "2025-02-13", "CurPerType": "Annual", "FEPS": "", "NxFEPS": "210", "BPS": "2100"}]
+    ).assign(DiscDate=lambda d: pd.to_datetime(d["DiscDate"]))
+    assert disclosure_values(fins)["fwd_eps"].tolist() == [210.0]
