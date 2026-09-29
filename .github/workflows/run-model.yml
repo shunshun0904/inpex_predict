@@ -1,9 +1,13 @@
 name: Run model on J-Quants data
 
-# Manual run only. Needs the repository secret JQUANTS_API (J-Quants API V2 key);
+# Needs the repository secret JQUANTS_API (J-Quants API V2 key);
 # FRED_API_KEY is optional (without it oil / FX come from EIA and the ECB when FRED does not answer).
 # J-Quants data may not be shared publicly, so the job stops before downloading anything
 # unless the repository is private (logs and artifacts of public repositories are public).
+#
+# Start it from the Actions tab (workflow_dispatch) or by pushing any commit to the branch
+# `run-request` (default settings). The report summary, tables, charts and the run log are
+# written to the branch `actions-results`; price series and raw data stay in the artifact only.
 on:
   workflow_dispatch:
     inputs:
@@ -21,9 +25,11 @@ on:
         type: choice
         options: [brent, wti]
         default: brent
+  push:
+    branches: [run-request]
 
 permissions:
-  contents: read
+  contents: write  # only to publish the results branch
 
 concurrency:
   group: run-model
@@ -51,25 +57,28 @@ jobs:
       - name: Install
         run: pip install -e .
 
-      - name: Fetch data (J-Quants, FRED)
+      - name: Fetch data (J-Quants, oil, USD/JPY)
         env:
           JQUANTS_API_KEY: ${{ secrets.JQUANTS_API }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}  # optional
           START: ${{ inputs.start }}
-          OIL: ${{ inputs.oil }}
+          OIL: ${{ inputs.oil || 'brent' }}
         run: |
+          set -o pipefail
           if [ -z "$JQUANTS_API_KEY" ]; then
-            echo "::error::リポジトリのシークレット JQUANTS_API が見つかりません（Settings > Secrets and variables > Actions）"
+            echo "::error::リポジトリのシークレット JQUANTS_API が見つかりません（Settings > Secrets and variables > Actions）" | tee -a run.log
             exit 1
           fi
           args=(--oil "$OIL")
           if [ -n "$START" ]; then args+=(--start "$START"); fi
-          inpex-predict fetch "${args[@]}"
+          inpex-predict fetch "${args[@]}" 2>&1 | tee -a run.log
 
       - name: Estimate, backtest and write the report
         env:
-          FREQ: ${{ inputs.freq }}
-        run: inpex-predict run --freq "$FREQ" --out reports/latest
+          FREQ: ${{ inputs.freq || 'W' }}
+        run: |
+          set -o pipefail
+          inpex-predict run --freq "$FREQ" --out reports/latest 2>&1 | tee -a run.log
 
       - name: Show results
         if: ${{ always() }}
@@ -89,3 +98,24 @@ jobs:
           path: reports/latest
           retention-days: 14
           if-no-files-found: ignore
+
+      - name: Publish results to the branch actions-results
+        if: ${{ always() && github.event.repository.private == true }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          out="$RUNNER_TEMP/results"
+          mkdir -p "$out"
+          cp run.log "$out/" 2>/dev/null || true
+          for f in report.md backtest_metrics.csv model_params.csv forecast.csv scenario_grid.csv phi_profile.csv \
+                   fair_value.png elasticities.png deviation.png forecast.png; do
+            cp "reports/latest/$f" "$out/" 2>/dev/null || true
+          done
+          echo "run ${GITHUB_RUN_ID} (${GITHUB_EVENT_NAME}, ${GITHUB_SHA}) $(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$out/RUN_INFO.txt"
+          cd "$out"
+          git init -q
+          git checkout -q -b actions-results
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Results of run ${GITHUB_RUN_ID}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" actions-results
