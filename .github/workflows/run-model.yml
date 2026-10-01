@@ -6,14 +6,12 @@ name: Run model on J-Quants data
 # unless the repository is private (logs and artifacts of public repositories are public),
 # and deletes the branch `actions-results` if it finds the repository public.
 #
-# Runs every weekday evening (schedule), from the Actions tab (workflow_dispatch) or when any
-# commit is pushed to the branch `run-request` (default settings). The report summary, tables,
-# charts, the dashboard data and the run log are written to the branch `actions-results`.
-# dashboard_data.json contains the share price series: the branch must stay private.
+# Runs when the claude.ai Routine that refreshes the dashboard dispatches it on weekday evenings
+# (workflow_dispatch; GitHub's own schedule started a run almost six hours late), from the Actions
+# tab, or when any commit is pushed to the branch `run-request` (default settings). The report
+# summary, tables, charts, the dashboard data and the run log are written to the branch
+# `actions-results`. dashboard_data.json contains the share price series: the branch must stay private.
 on:
-  schedule:
-    # weekdays 19:47 JST (10:47 UTC); GitHub may start scheduled runs late
-    - cron: "47 10 * * 1-5"
   workflow_dispatch:
     inputs:
       freq:

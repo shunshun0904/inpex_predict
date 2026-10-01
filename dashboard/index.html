@@ -824,6 +824,9 @@ function renderSummary() {
     : "";
   li(h("b", { text: "選択モデル: " }), `${sel.label}。乖離の半減期 ${hlText(sel)}${ciText}。` + (sel.level === "rw" ? "評価水準が株価に追随するため、理論株価は株価に近くなります。" : ""));
   if (lrm) li(h("b", { text: "長期の理論株価: " }), `${lrm.label}。評価水準が長期的に一定と仮定した場合の値で、乖離の半減期は ${hlText(lrm)}。`);
+  const ml = d.market_last || {};
+  const oilLag = ml.oil_date ? (parseDay(sr.date[n]) - parseDay(ml.oil_date)) / DAY : 0;
+  if (oilLag > 3) li(h("b", { text: "原油の時点: " }), `最新週（${sr.date[n]}）の理論株価は ${mdStr(ml.oil_date)} の${d.oil_name}（${fx(ml.oil)}ドル）で計算しています。EIA の公表が週1回のためです。最新の${d.oil_name}での理論株価は、シナリオ計算に値を入れると確認できます。`);
   const now = d.metrics.find(r => r.kind === "nowcast" && r.model === d.selected);
   if (now) li(h("b", { text: "説明力: " }), `当${d.unit}の原油・ドル円による株価の推定誤差（RMSE）はランダムウォークの ${fx(now.rmse_vs_rw, 3)} 倍（p = ${pval(now.dm_p)}）。`);
   const fc = d.forecast[d.selected], hmax = d.horizons[d.horizons.length - 1];

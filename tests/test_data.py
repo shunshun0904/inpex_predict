@@ -28,6 +28,31 @@ def test_alignment_uses_only_earlier_new_york_dates():
     assert np.isnan(aligned.iloc[3])  # stale by more than 7 days
 
 
+def _lagging_inputs(oil_until: str):
+    days = pd.bdate_range("2026-08-31", "2026-09-30")
+    prices = pd.DataFrame({"Date": days, "AdjC": np.linspace(3000, 3100, len(days))})
+    ny = pd.bdate_range("2026-08-28", "2026-09-29")
+    oil = pd.Series(np.linspace(70, 80, len(ny)), index=ny)
+    usdjpy = pd.Series(np.linspace(150, 155, len(ny)), index=ny)
+    return prices, oil[oil.index <= pd.Timestamp(oil_until)], usdjpy
+
+
+def test_latest_close_is_kept_while_oil_publication_lags():
+    # EIA publishes once a week: on Wed 30 Sep the latest Brent is Tue 22 Sep (8 days old)
+    prices, oil, usdjpy = _lagging_inputs("2026-09-22")
+    table = build_dataset(prices, oil, usdjpy, freq="W")
+    assert table.index[-1] == pd.Timestamp("2026-09-30")
+    assert table["oil"].iloc[-1] == pytest.approx(oil.iloc[-1])
+
+
+def test_week_is_represented_by_its_last_complete_day():
+    # oil 18 Sep is 10 days old on Mon 28 Sep but too old for 29-30 Sep: the week ends on the 28th
+    prices, oil, usdjpy = _lagging_inputs("2026-09-18")
+    table = build_dataset(prices, oil, usdjpy, freq="W")
+    assert table.index[-1] == pd.Timestamp("2026-09-28")
+    assert table.index[-2] == pd.Timestamp("2026-09-25")
+
+
 def test_last_trading_day_per_period():
     days = pd.to_datetime(["2024-01-04", "2024-01-05", "2024-01-09", "2024-01-12", "2024-02-01"])
     assert list(last_trading_day_per_period(days, "W").strftime("%m-%d")) == ["01-05", "01-12", "02-01"]

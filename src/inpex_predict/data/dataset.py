@@ -26,7 +26,14 @@ def _as_ns(index) -> pd.DatetimeIndex:
     return pd.DatetimeIndex(index).astype("datetime64[ns]")
 
 
-def align_ny_to_tokyo(tokyo_days: pd.DatetimeIndex, ny_series: pd.Series, max_stale_days: int = 7) -> pd.Series:
+# EIA publishes its daily spot prices once a week, so just before a release the latest oil price is
+# 8-9 days old. Allowing 10 days keeps the latest Tokyo close in the data (with the last published price).
+MAX_STALE_DAYS = 10
+
+
+def align_ny_to_tokyo(
+    tokyo_days: pd.DatetimeIndex, ny_series: pd.Series, max_stale_days: int = MAX_STALE_DAYS
+) -> pd.Series:
     """Value of a New York-dated daily series known at the Tokyo close of each day."""
     days = _as_ns(tokyo_days)
     right = pd.DataFrame({"ny_date": _as_ns(ny_series.index), "value": ny_series.to_numpy(dtype=float)})
@@ -65,7 +72,7 @@ def build_dataset(
     fins: pd.DataFrame | None = None,
     *,
     freq: str = "W",
-    max_stale_days: int = 7,
+    max_stale_days: int = MAX_STALE_DAYS,
     start: str | None = None,
     end: str | None = None,
 ) -> pd.DataFrame:
@@ -114,7 +121,9 @@ def build_dataset(
     if end is not None:
         daily = daily[daily.index <= pd.Timestamp(end)]
 
-    table = daily.loc[last_trading_day_per_period(daily.index, freq)].copy()
+    # each period is represented by its last trading day that has a price, oil and USD/JPY
+    complete = (daily[[PRICE, OIL, USDJPY]] > 0).all(axis=1)
+    table = daily.loc[last_trading_day_per_period(daily.index[complete.to_numpy()], freq)].copy()
     table.index.name = "date"
     table[LOG_PRICE] = _safe_log(table[PRICE], "株価")
     table["log_oil"] = _safe_log(table[OIL], "原油価格")
