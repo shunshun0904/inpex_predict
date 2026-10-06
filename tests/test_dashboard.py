@@ -29,6 +29,16 @@ def test_document_is_compact_json_without_nan(result, tmp_path):
     assert fc["h"] == [0, 1, 2, 3, 4] and len(fc["med"]) == 5
     assert {r["kind"] for r in doc["metrics"]} == {"nowcast", "forecast"}
     assert doc["valuation"] and doc["valuation"][0]["year"] == result.table.index[0].year
+    rev = doc["reversion"]
+    assert rev["model"] == result.selected
+    assert len(rev["points"]["dev"]) == len(rev["points"]["ret"]) == rev["n"]
+    assert len(rev["bins"]) == 10 and 0 <= rev["toward"] <= 1
+    assert rev["range"][0] >= str(result.table.index[0].date())
+
+
+def test_document_without_the_daily_check(synthetic_raw):
+    result = run_pipeline(synthetic_raw, freq="W", anchors=("none",), beta="static", level="rw", horizons=(1,), reversion=False)
+    assert dashboard_data(result)["reversion"] is None
 
 
 def test_scenario_block_reproduces_the_model(result):

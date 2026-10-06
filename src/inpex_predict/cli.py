@@ -50,6 +50,7 @@ def _add_model_options(p: argparse.ArgumentParser):
     p.add_argument("--select-by", choices=SELECT_CRITERIA, default="nowcast_lps", help="モデル選択の基準")
     p.add_argument("--start", default=None, help="分析開始日 YYYY-MM-DD")
     p.add_argument("--end", default=None, help="分析終了日 YYYY-MM-DD")
+    p.add_argument("--no-reversion", action="store_true", help="日次の乖離修正の検証を行わない")
     p.add_argument("--oil-grid", type=_floats, default=None, help="シナリオ表の原油価格（カンマ区切り）")
     p.add_argument("--fx-grid", type=_floats, default=None, help="シナリオ表のドル円（カンマ区切り）")
 
@@ -73,6 +74,7 @@ def _run_and_report(raw, args, out: Path):
         select_by=args.select_by,
         start=args.start,
         end=args.end,
+        reversion=not args.no_reversion,
     )
     path = write_report(result, out, oil_grid=args.oil_grid, fx_grid=args.fx_grid)
     write_dashboard_data(result, out)

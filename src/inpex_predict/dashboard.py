@@ -155,6 +155,64 @@ def series_block(result: RunResult, longrun: str | None) -> dict:
     return series
 
 
+def reversion_block(rev: dict) -> dict | None:
+    """Daily check of the move toward the fair value (:mod:`reversion`), rounded for the page."""
+    if not rev:
+        return None
+    pts = rev["points"]
+    return {
+        "model": rev["model"],
+        "range": rev["range"],
+        "n": rev["n"],
+        "n_moved": rev["n_moved"],
+        "min_train": rev["min_train"],
+        "refit_every": rev["refit_every"],
+        "edges_pct": _nums(rev["edges_pct"], 2),
+        "base_up": _num(rev["base_up"], 4),
+        "base_down": _num(rev["base_down"], 4),
+        "toward": _num(rev["toward"], 4),
+        "toward_ci": _nums(rev["toward_ci"], 4),
+        "binom_p": _num(rev["binom_p"], 4),
+        "chi2_p": _num(rev["chi2_p"], 4),
+        "table": dict(rev["table"]),
+        "bins": [
+            {
+                "side": b["side"],
+                "level": b["level"],
+                "n": b["n"],
+                "n_moved": b["n_moved"],
+                "dev_lo": _num(b["dev_lo"], 2),
+                "dev_hi": _num(b["dev_hi"], 2),
+                "dev_mean": _num(b["dev_mean"], 2),
+                "toward": _num(b["toward"], 4),
+                "toward_lo": _num(b["toward_lo"], 4),
+                "toward_hi": _num(b["toward_hi"], 4),
+                "up": _num(b["up"], 4),
+                "ret_mean": _num(b["ret_mean"], 3),
+            }
+            for b in rev["bins"]
+        ],
+        "slopes": [
+            {k: (v if k in ("n", "h") else _num(v, 6)) for k, v in row.items()} for row in rev["slopes"]
+        ],
+        "paths": {
+            k: ([int(h) for h in v] if k == "h" else (_nums(v, 4 if k.endswith("toward") else 3)))
+            for k, v in rev["paths"].items()
+        },
+        "rolling": {
+            "date": list(rev["rolling"]["date"]),
+            "share": _nums(rev["rolling"]["share"], 4),
+            "n": [int(v) for v in rev["rolling"]["n"]],
+        },
+        "points": {"dev": _nums(pts["dev"], 2), "ret": _nums(pts["ret"], 2)},
+        "last": {
+            "date": rev["last"]["date"],
+            "dev_pct": _num(rev["last"]["dev_pct"], 2),
+            "level": rev["last"]["level"],
+        },
+    }
+
+
 def dashboard_data(result: RunResult) -> dict:
     """The dashboard document (JSON serialisable, no NaN)."""
     best = result.best
@@ -234,6 +292,7 @@ def dashboard_data(result: RunResult) -> dict:
         "forecast": {name: forecast_block(result.fitted[name], freq, max_h) for name in shown},
         "metrics": metrics,
         "valuation": valuation,
+        "reversion": reversion_block(result.reversion),
     }
 
 

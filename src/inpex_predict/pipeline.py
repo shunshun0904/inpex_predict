@@ -14,6 +14,7 @@ from .data.dataset import build_dataset, trim_to_anchors
 from .data.fundamentals import disclosure_table
 from .data.store import RawData
 from .model import FittedModel, ModelSpec, fit_model, profile_phi
+from .reversion import run_reversion
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ class RunResult:
     excluded: list[str] = field(default_factory=list)
     fundamentals: pd.DataFrame = field(default_factory=pd.DataFrame)
     meta: dict = field(default_factory=dict)
+    reversion: dict = field(default_factory=dict)  # daily check of the move toward the fair value
 
     @property
     def best(self) -> FittedModel:
@@ -79,6 +81,7 @@ def run_pipeline(
     select_by: str = "nowcast_lps",
     start: str | None = None,
     end: str | None = None,
+    reversion: bool = True,
 ) -> RunResult:
     anchors = list(anchors)
     has_fins = raw.fins is not None and len(raw.fins) > 0
@@ -114,6 +117,12 @@ def run_pipeline(
     selected = select_model(metrics, select_by, candidates=identified or None)
     log.info("選択モデル: %s (%s)", selected, select_by)
     phi_profile = profile_phi(fitted[selected])
+    rev = {}
+    if reversion:
+        try:
+            rev = run_reversion(raw, fitted[selected].spec, start=start, end=end, first_day=table.index[0])
+        except (ValueError, RuntimeError) as err:
+            log.warning("日次の乖離修正の検証を省略しました: %s", err)
     return RunResult(
         table=table,
         freq=freq,
@@ -128,6 +137,7 @@ def run_pipeline(
         excluded=excluded,
         fundamentals=disclosure_table(raw.fins) if has_fins else pd.DataFrame(),
         meta=dict(raw.meta or {}, market_last=market_last(raw)),
+        reversion=rev,
     )
 
 

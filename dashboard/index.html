@@ -7,6 +7,7 @@
   --bg: #f4f3ee; --panel: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #6b6a64;
   --line: #e1e0d9; --grid: #e8e7e1; --base: #c3c2b7; --accent: #1f6fc9;
   --c-price: #2a78d6; --c-fv: #eb6834; --c-lr: #128a60;
+  --c-lo: #2a78d6; --c-hi: #eb6834;
   --band: .14; --band-2: .07;
   --warn-bg: #fdf1e2; --warn-ink: #6f3b00; --warn-line: #efc58f;
   --shadow: 0 1px 2px rgba(20, 20, 18, .06), 0 4px 16px rgba(20, 20, 18, .06);
@@ -18,6 +19,7 @@
     --bg: #0f0f0e; --panel: #161615; --ink: #ecebe6; --ink-2: #a8a69e; --muted: #8a887f;
     --line: #2b2a27; --grid: #232320; --base: #3d3c38; --accent: #6aa6f2;
     --c-price: #5d9cf0; --c-fv: #f0864f; --c-lr: #35c08d;
+    --c-lo: #4a8ae0; --c-hi: #d9733f;
     --band: .22; --band-2: .11;
     --warn-bg: #2a1f12; --warn-ink: #f3c68f; --warn-line: #5a4020;
     --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 16px rgba(0, 0, 0, .3);
@@ -28,6 +30,7 @@
   --bg: #0f0f0e; --panel: #161615; --ink: #ecebe6; --ink-2: #a8a69e; --muted: #8a887f;
   --line: #2b2a27; --grid: #232320; --base: #3d3c38; --accent: #6aa6f2;
   --c-price: #5d9cf0; --c-fv: #f0864f; --c-lr: #35c08d;
+  --c-lo: #4a8ae0; --c-hi: #d9733f;
   --band: .22; --band-2: .11;
   --warn-bg: #2a1f12; --warn-ink: #f3c68f; --warn-line: #5a4020;
   --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 16px rgba(0, 0, 0, .3);
@@ -118,6 +121,24 @@ svg text { font-family: var(--sans); }
 .s-price { stroke: var(--c-price); } .f-price { fill: var(--c-price); } .k-price { background: var(--c-price); color: var(--c-price); }
 .s-fv { stroke: var(--c-fv); } .f-fv { fill: var(--c-fv); } .k-fv { background: var(--c-fv); color: var(--c-fv); }
 .s-lr { stroke: var(--c-lr); } .f-lr { fill: var(--c-lr); } .k-lr { background: var(--c-lr); color: var(--c-lr); }
+.s-lo { stroke: var(--c-lo); } .f-lo { fill: var(--c-lo); } .k-lo { background: var(--c-lo); color: var(--c-lo); }
+.s-hi { stroke: var(--c-hi); } .f-hi { fill: var(--c-hi); } .k-hi { background: var(--c-hi); color: var(--c-hi); }
+.s-ink { stroke: var(--ink-2); } .f-ink { fill: var(--ink-2); } .k-ink { background: var(--ink-2); color: var(--ink-2); }
+.s-muted { stroke: var(--muted); } .k-muted { background: var(--muted); color: var(--muted); }
+.ref { stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.reflab { fill: var(--muted); font-size: 10.5px; }
+.grouplab { fill: var(--ink-2); font-size: 11.5px; }
+.whisk { stroke-width: 2; stroke-linecap: round; }
+.pt { fill-opacity: .32; }
+.cur-ring { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.hov { fill: var(--ink); fill-opacity: .05; }
+.keys { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--ink); }
+.keys span { display: inline-flex; align-items: center; gap: 6px; }
+.keys svg { width: 22px; height: 10px; flex: none; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+@media (min-width: 820px) { .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+table.ct td, table.ct th { text-align: right; }
+table.ct th:first-child, table.ct td:first-child { text-align: left; }
 path.line { fill: none; stroke-linejoin: round; stroke-linecap: round; }
 path.band { stroke: none; fill-opacity: var(--band); }
 path.band.b2 { fill-opacity: var(--band-2); }
@@ -194,7 +215,7 @@ footer { margin-top: 28px; font-size: 12px; color: var(--muted); }
     </section>
 
     <nav class="toc" aria-label="セクション">
-      <a href="#history">株価と理論株価</a><a href="#beta">弾性</a><a href="#scenario">シナリオ</a><a href="#forecast">予測</a><a href="#backtest">検証</a><a href="#valuation">バリュエーション</a><a href="#model">モデル</a>
+      <a href="#history">株価と理論株価</a><a href="#beta">弾性</a><a href="#scenario">シナリオ</a><a href="#forecast">予測</a><a href="#backtest">検証</a><a href="#reversion">乖離の修正</a><a href="#valuation">バリュエーション</a><a href="#model">モデル</a>
     </nav>
 
     <section class="sec" id="history" aria-labelledby="h-history">
@@ -323,6 +344,53 @@ footer { margin-top: 28px; font-size: 12px; color: var(--muted); }
           <li>ナウキャスト: 前期までの情報と当期の原油・ドル円から当期の株価を推定。予測: 原油・ドル円の将来値も未知として h 期先を予測。</li>
           <li>90%的中率: ナウキャストの90%予測区間に実績が入った割合（90%に近いほど区間の幅が適切）。</li>
         </ul>
+      </div>
+    </section>
+
+    <section class="sec" id="reversion" aria-labelledby="h-reversion">
+      <div class="sec-head">
+        <div>
+          <h2 id="h-reversion">乖離の修正（日次・翌営業日）</h2>
+          <p class="lead" id="lead-rev"></p>
+        </div>
+      </div>
+      <p class="note" id="rev-empty" hidden>このデータには日次の検証結果が含まれていません。次回のモデル実行後に表示されます。</p>
+      <div id="rev-body" style="display:grid; gap:14px">
+        <div class="panel">
+          <p id="rev-verdict"></p>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>乖離の大きさ別：翌営業日に理論株価の方向へ動いた割合</h3></div>
+          <div class="keys" id="keys-bins"></div>
+          <div id="chart-rev-bins"></div>
+          <p class="note" id="note-bins"></p>
+          <details class="tbl"><summary>表で見る</summary><div class="tbl-wrap"><table id="tbl-bins"></table></div></details>
+        </div>
+        <div class="two">
+          <div class="panel">
+            <div class="panel-head"><h3>乖離と翌営業日の騰落率</h3></div>
+            <div class="keys" id="keys-scatter"></div>
+            <div id="chart-rev-scatter"></div>
+            <p class="note" id="note-scatter"></p>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h3>割安・割高 × 翌営業日の上昇・下落（日数）</h3></div>
+            <div class="plain-table"><table class="ct" id="tbl-2x2"></table></div>
+            <p class="note" id="note-2x2"></p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>大きな乖離のあとの累積騰落率（1〜20営業日）</h3></div>
+          <div class="keys" id="keys-paths"></div>
+          <div id="chart-rev-paths"></div>
+          <div class="plain-table"><table id="tbl-slopes"></table></div>
+          <p class="note" id="note-paths"></p>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>理論株価の方向へ動いた割合の推移（直近1年の移動平均）</h3></div>
+          <div id="chart-rev-roll"></div>
+          <p class="note">各日の値は、その日までの約1年（245営業日）で翌営業日に理論株価の方向へ動いた割合です。50%の線は、方向が偶然に決まる場合の値です。</p>
+        </div>
       </div>
     </section>
 
@@ -764,7 +832,7 @@ function render(d) {
   $("#state").hidden = true;
   $("#main").hidden = false;
   renderStatus(); renderSummary(); renderPeriods(); renderHistory(); renderDeviation(); renderBeta();
-  renderScenario(); renderForecast(); renderBacktest(); renderValuation(); renderNotes();
+  renderScenario(); renderForecast(); renderBacktest(); renderReversion(); renderValuation(); renderNotes();
 }
 
 const runKind = ev => ev === "schedule" ? "定期実行" : ev === "workflow_dispatch" || ev === "push" ? "手動実行" : "実行";
@@ -832,6 +900,8 @@ function renderSummary() {
   const fc = d.forecast[d.selected], hmax = d.horizons[d.horizons.length - 1];
   const fr = d.metrics.filter(r => r.kind === "forecast" && r.model === d.selected);
   const wins = fr.filter(r => r.rmse_vs_rw < 1 && r.dm_p < 0.05);
+  const rv = d.reversion;
+  if (rv && ok(rv.toward)) li(h("b", { text: "乖離の修正（日次）: " }), `翌営業日に株価が理論株価の方向へ動いた割合は ${(100 * rv.toward).toFixed(1)}%（95%区間 ${(100 * rv.toward_ci[0]).toFixed(1)}〜${(100 * rv.toward_ci[1]).toFixed(1)}%、${rv.n.toLocaleString("ja-JP")}日）。` + (rv.binom_p < 0.05 && rv.toward > 0.5 ? "50%を有意に上回っています。" : "50%との差は統計的に有意ではありません。"));
   if (fc) li(h("b", { text: "予測: " }), `${hmax}${d.unit}先の中央値 ${yen(fc.med[hmax])}円（90%区間 ${yen(fc.lo90[hmax])}〜${yen(fc.hi90[hmax])}円）。` + (fr.length ? (wins.length ? `検証ではランダムウォークを有意に上回った期間があります（${wins.map(r => r.h + d.unit + "先").join("、")}）。` : "検証ではどの期間でもランダムウォークを有意に上回っておらず、予測力は確認できていません。") : ""));
 }
 
@@ -1117,6 +1187,354 @@ function renderBacktest() {
   v.append(h("b", { text: "結果: " }),
     (sn ? `選択モデルのナウキャスト誤差はランダムウォークの ${fx(sn.rmse_vs_rw, 3)} 倍（p = ${pval(sn.dm_p)}）で、当${u}の原油・ドル円で株価の動きを${sn.rmse_vs_rw < 1 && sn.dm_p < 0.05 ? "一部説明できています" : "説明できているとは言えません"}。` : "")
     + (fr.length ? (wins.length ? `予測ではランダムウォークを有意に上回った期間があります（${wins.map(r => r.h + u + "先").join("、")}）。` : "一方、将来の原油・ドル円が未知の予測では、どの期間でもランダムウォークを有意に上回っていません。") : ""));
+}
+
+// ------------------------------------------------------------------ reversion (daily, next trading day)
+// Small SVG charts with a numeric (or categorical) x axis: the deviation bins, the scatter and the
+// cumulative paths. Each redraws on resize and carries its own hover read-out.
+const SIDE_JA = { below: "割安", above: "割高" };
+const SIDE_COLOR = { below: "lo", above: "hi" };
+const pc = (v, dd = 1) => ok(v) ? (100 * v).toFixed(dd) + "%" : "–";
+const sgn = (v, dd = 1) => ok(v) ? (v > 0 ? "+" : v < 0 ? "−" : "±") + Math.abs(v).toFixed(dd) : "–";
+const PLOTS = {};
+function plot(id, draw) {
+  const host = $("#" + id);
+  let p = PLOTS[id];
+  if (!p) {
+    host.classList.add("chart");
+    host.tabIndex = 0;
+    const svg = s("svg", { role: "img" });
+    const tip = h("div", { class: "tip", hidden: true });
+    host.append(svg, tip);
+    p = PLOTS[id] = { host, svg, tip, w: 0, run: null };
+    new ResizeObserver(() => { if (p.run && Math.round(host.clientWidth) !== p.w) p.run(); }).observe(host);
+    host.addEventListener("blur", () => { p.tip.hidden = true; if (p.onLeave) p.onLeave(); });
+    host.addEventListener("keydown", e => { if (p.onKey) p.onKey(e); });
+  }
+  p.run = () => { p.w = Math.max(280, Math.round(host.clientWidth || 320)); p.tip.hidden = true; p.onKey = p.onLeave = null; draw(p); };
+  p.run();
+}
+function keySwatch(color, kind) {
+  const k = s("svg", { viewBox: "0 0 22 10", "aria-hidden": "true" });
+  if (kind === "dot") s("circle", { cx: 11, cy: 5, r: 4, class: `f-${color}` }, k);
+  else s("path", { d: "M1 5H21", class: `line s-${color}`, "stroke-width": 2.2, "stroke-dasharray": kind === "dash" ? "4 3" : null }, k);
+  return k;
+}
+function keys(id, items) {
+  const el = $("#" + id);
+  el.textContent = "";
+  for (const [color, kind, label] of items) el.append(h("span", {}, keySwatch(color, kind), label));
+}
+function tipAt(p, px, rows, title) {
+  const tip = p.tip;
+  tip.textContent = "";
+  if (title) tip.append(h("div", { class: "d", text: title }));
+  for (const [color, label, value] of rows) tip.append(h("div", { class: "r" }, h("i", { class: color ? `k-${color}` : "" }), h("span", { text: label }), h("b", { text: value })));
+  tip.hidden = false;
+  const tw = tip.offsetWidth, cw = p.host.clientWidth, x = px / p.W * cw;
+  tip.style.left = Math.max(0, Math.min(x + 14 + tw > cw ? x - 14 - tw : x + 14, cw - tw)) + "px";
+}
+// y axis with grid; returns the scale
+function yAxis(svg, m, iw, ih, lo, hi, fmt, count) {
+  const ax = linearAxis(lo, hi, count || (ih < 190 ? 4 : 5));
+  const Y = v => m.t + (1 - (v - ax.lo) / (ax.hi - ax.lo)) * ih;
+  const g = s("g", { class: "ax" }, svg);
+  for (const v of ax.ticks) {
+    const y = Y(v);
+    if (y < m.t - 0.5 || y > m.t + ih + 0.5) continue;
+    s("line", { x1: m.l, x2: m.l + iw, y1: y, y2: y, class: "gridline" }, g);
+    s("text", { x: m.l - 6, y: y + 3.5, "text-anchor": "end" }, g).textContent = fmt(v, ax.step);
+  }
+  return { Y, ax };
+}
+function xAxis(svg, m, iw, ih, H, lo, hi, fmt, width) {
+  const ax = linearAxis(lo, hi, Math.max(3, Math.floor(width / 80)));
+  const X = v => m.l + (v - ax.lo) / (ax.hi - ax.lo) * iw;
+  const g = s("g", { class: "ax" }, svg);
+  s("line", { x1: m.l, x2: m.l + iw, y1: m.t + ih, y2: m.t + ih, class: "baseline" }, g);
+  for (const v of ax.ticks) {
+    const x = X(v);
+    if (x < m.l - 0.5 || x > m.l + iw + 0.5) continue;
+    s("line", { x1: x, x2: x, y1: m.t + ih, y2: m.t + ih + 4, class: "baseline" }, g);
+    s("text", { x, y: m.t + ih + 16, "text-anchor": "middle" }, g).textContent = fmt(v, ax.step);
+  }
+  return { X, ax };
+}
+function setSvg(p, H, aria) {
+  const svg = p.svg;
+  svg.textContent = "";
+  svg.setAttribute("viewBox", `0 0 ${p.w} ${H}`);
+  svg.setAttribute("height", H);
+  svg.setAttribute("aria-label", aria);
+  p.W = p.w;
+  return svg;
+}
+const binName = b => `${SIDE_JA[b.side]}・${b.level === 5 ? "最大" : b.level === 1 ? "最小" : "強さ" + b.level}`;
+const binRange = b => `${sgn(b.dev_lo)}〜${sgn(b.dev_hi)}%`;
+
+function drawBins(p) {
+  const r = S.d.reversion, bins = r.bins;
+  const W = p.w, H = W < 520 ? 250 : 280;
+  const m = { l: 44, r: 10, t: 16, b: 44 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const svg = setSvg(p, H, "乖離の大きさ別に、翌営業日に理論株価の方向へ動いた割合と95%区間");
+  const vals = [0.5, r.base_up, r.base_down];
+  for (const b of bins) vals.push(b.toward_lo, b.toward_hi);
+  const fin = vals.filter(ok);
+  const lo = Math.min(...fin), hi = Math.max(...fin);
+  const { Y } = yAxis(svg, m, iw, ih, lo - 0.02, hi + 0.02, v => (100 * v).toFixed(0) + "%");
+  const n = bins.length, cw = iw / n;
+  const X = i => m.l + (i + 0.5) * cw;
+  const half = bins.filter(b => b.side === "below").length;
+  const ax = s("g", { class: "ax" }, svg);
+  s("line", { x1: m.l, x2: m.l + iw, y1: m.t + ih, y2: m.t + ih, class: "baseline" }, ax);
+  const narrow = cw < 40;
+  bins.forEach((b, i) => {
+    if (narrow && b.level !== 5 && b.level !== 3) return;
+    s("text", { x: X(i), y: m.t + ih + 14, "text-anchor": "middle" }, ax).textContent = sgn(b.dev_mean) + (cw >= 44 ? "%" : "");
+  });
+  const gy = m.t + ih + 32;
+  s("text", { x: m.l + half * cw / 2, y: gy, "text-anchor": "middle", class: "grouplab" }, svg).textContent = narrow ? "← 割安" : "← 割安（株価 < 理論株価）";
+  s("text", { x: m.l + half * cw + (n - half) * cw / 2, y: gy, "text-anchor": "middle", class: "grouplab" }, svg).textContent = narrow ? "割高 →" : "割高（株価 > 理論株価）→";
+  s("line", { x1: m.l + half * cw, x2: m.l + half * cw, y1: m.t, y2: m.t + ih, class: "gridline" }, svg);
+  // reference lines: 50% and the unconditional up / down shares of each side
+  s("line", { x1: m.l, x2: m.l + iw, y1: Y(0.5), y2: Y(0.5), class: "zero" }, svg);
+  const refs = [[0, half, r.base_up, "上昇日の割合"], [half, n, r.base_down, "下落日の割合"]];
+  for (const [a, z, v, lab] of refs) {
+    if (!ok(v)) continue;
+    s("line", { x1: m.l + a * cw + 4, x2: m.l + z * cw - 4, y1: Y(v), y2: Y(v), class: "ref" }, svg);
+    if (!narrow) s("text", { x: m.l + a * cw + 6, y: Y(v) + (v >= 0.5 ? -4 : 12), class: "reflab" }, svg).textContent = "全期間の" + lab;
+  }
+  const curSide = ok(r.last.dev_pct) ? (r.last.dev_pct < 0 ? "below" : "above") : null;
+  const marks = s("g", {}, svg);
+  bins.forEach((b, i) => {
+    if (!ok(b.toward)) return;
+    const c = SIDE_COLOR[b.side], x = X(i);
+    s("line", { x1: x, x2: x, y1: Y(b.toward_lo), y2: Y(b.toward_hi), class: `whisk s-${c}` }, marks);
+    s("circle", { cx: x, cy: Y(b.toward), r: 5, class: `dot f-${c}` }, marks);
+    if (b.side === curSide && b.level === r.last.level) {
+      s("circle", { cx: x, cy: Y(b.toward), r: 9, class: "cur-ring" }, marks);
+      s("text", { x, y: Math.max(m.t + 8, Y(b.toward_hi) - 6), "text-anchor": "middle", class: "reflab" }, marks).textContent = "直近";
+    }
+  });
+  const hov = s("rect", { y: m.t, height: ih, width: cw, class: "hov", visibility: "hidden" }, svg);
+  const show = i => {
+    const b = bins[i];
+    hov.setAttribute("x", m.l + i * cw); hov.setAttribute("visibility", "visible");
+    p.cur = i;
+    tipAt(p, X(i), [
+      [SIDE_COLOR[b.side], "理論株価の方向", `${pc(b.toward)} [${pc(b.toward_lo)}〜${pc(b.toward_hi)}]`],
+      [null, "上昇した割合", pc(b.up)],
+      [null, "平均騰落率", sgn(b.ret_mean, 2) + "%"],
+      [null, "日数", `${b.n}日（横ばい除く ${b.n_moved}日）`],
+    ], `${binName(b)}（乖離 ${binRange(b)}）`);
+  };
+  bins.forEach((b, i) => {
+    const hit = s("rect", { x: m.l + i * cw, y: m.t, width: cw, height: ih, fill: "transparent" }, svg);
+    hit.addEventListener("pointermove", () => show(i));
+    hit.addEventListener("pointerdown", () => show(i));
+    hit.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { p.tip.hidden = true; hov.setAttribute("visibility", "hidden"); } });
+  });
+  p.onLeave = () => hov.setAttribute("visibility", "hidden");
+  p.onKey = e => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") { if (e.key === "Escape") { p.tip.hidden = true; p.onLeave(); } return; }
+    e.preventDefault();
+    const base = p.cur == null ? (e.key === "ArrowLeft" ? n : -1) : p.cur;
+    show(Math.min(n - 1, Math.max(0, base + (e.key === "ArrowLeft" ? -1 : 1))));
+  };
+}
+
+function quantile(sorted, q) {
+  if (!sorted.length) return NaN;
+  const i = (sorted.length - 1) * q, a = Math.floor(i), b = Math.ceil(i);
+  return sorted[a] + (sorted[b] - sorted[a]) * (i - a);
+}
+function drawScatter(p) {
+  const r = S.d.reversion, xs = r.points.dev, ys = r.points.ret;
+  const W = p.w, H = W < 520 ? 260 : 290;
+  const m = { l: 44, r: 20, t: 12, b: 34 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const svg = setSvg(p, H, "横軸が当日の乖離率、縦軸が翌営業日の騰落率の散布図");
+  const sx = xs.filter(ok).slice().sort((a, b) => a - b), sy = ys.filter(ok).slice().sort((a, b) => a - b);
+  const xlo = quantile(sx, 0.005), xhi = quantile(sx, 0.995), ylo = quantile(sy, 0.005), yhi = quantile(sy, 0.995);
+  const ylim = Math.max(Math.abs(ylo), Math.abs(yhi));
+  const { Y, ax: yax } = yAxis(svg, m, iw, ih, -ylim, ylim, v => sgn(v, decimals(niceStep(2 * ylim, 4))) + "%", 4);
+  const { X, ax: xax } = xAxis(svg, m, iw, ih, H, Math.min(xlo, 0), Math.max(xhi, 0), v => sgn(v, 0) + "%", iw);
+  s("line", { x1: X(0), x2: X(0), y1: m.t, y2: m.t + ih, class: "zero" }, svg);
+  s("line", { x1: m.l, x2: m.l + iw, y1: Y(0), y2: Y(0), class: "zero" }, svg);
+  s("text", { x: m.l + iw - 2, y: m.t + ih + 30, "text-anchor": "end", class: "reflab" }, svg).textContent = "当日の乖離率";
+  s("text", { x: m.l + 4, y: m.t + 10, class: "reflab" }, svg).textContent = "翌営業日の騰落率";
+  const clip = "c" + Math.random().toString(36).slice(2, 8);
+  s("rect", { x: m.l, y: m.t, width: iw, height: ih }, s("clipPath", { id: clip }, s("defs", {}, svg)));
+  const g = s("g", { "clip-path": `url(#${clip})` }, svg);
+  const shown = [];
+  let hidden = 0;
+  for (let i = 0; i < xs.length; i++) {
+    const x = xs[i], y = ys[i];
+    if (!ok(x) || !ok(y)) continue;
+    if (x < xax.lo || x > xax.hi || y < yax.lo || y > yax.hi) { hidden++; continue; }
+    const cx = X(x), cy = Y(y);
+    s("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r: 2.4, class: `pt f-${x < 0 ? "lo" : "hi"}` }, g);
+    shown.push([cx, cy, i]);
+  }
+  // binned means and the regression line
+  const sl = (r.slopes || []).find(z => z.h === 1);
+  if (sl && ok(sl.a) && ok(sl.b)) {
+    // the regression is on log changes; drawn in percent
+    const f = x => 100 * (Math.exp(sl.a + sl.b * Math.log(1 + x / 100)) - 1);
+    const xs0 = [];
+    for (let k = 0; k <= 40; k++) xs0.push(Math.max(xax.lo + (xax.hi - xax.lo) * k / 40, -99));
+    s("path", { d: "M" + xs0.map(x => `${X(x).toFixed(1)},${Y(f(x)).toFixed(1)}`).join("L"), class: "line s-ink", "stroke-width": 1.6, "stroke-dasharray": "6 4" }, g);
+  }
+  const bm = r.bins.filter(b => ok(b.dev_mean) && ok(b.ret_mean));
+  if (bm.length) {
+    s("path", { d: "M" + bm.map(b => `${X(b.dev_mean).toFixed(1)},${Y(b.ret_mean).toFixed(1)}`).join("L"), class: "line s-ink", "stroke-width": 2 }, g);
+    for (const b of bm) s("circle", { cx: X(b.dev_mean), cy: Y(b.ret_mean), r: 4, class: "dot f-ink" }, g);
+  }
+  const ring = s("circle", { r: 6, class: "cur-ring", visibility: "hidden" }, svg);
+  const hit = s("rect", { x: m.l, y: m.t, width: iw, height: ih, fill: "transparent" }, svg);
+  const near = e => {
+    const rc = svg.getBoundingClientRect(), k = p.W / rc.width;
+    const px = (e.clientX - rc.left) * k, py = (e.clientY - rc.top) * k;
+    let best = null, bd = 24 * 24;
+    for (const q of shown) { const dx = q[0] - px, dy = q[1] - py, dd = dx * dx + dy * dy; if (dd < bd) { bd = dd; best = q; } }
+    if (!best) { p.tip.hidden = true; ring.setAttribute("visibility", "hidden"); return; }
+    ring.setAttribute("cx", best[0]); ring.setAttribute("cy", best[1]); ring.setAttribute("visibility", "visible");
+    const i = best[2];
+    tipAt(p, best[0], [[xs[i] < 0 ? "lo" : "hi", "当日の乖離率", sgn(xs[i], 2) + "%"], [null, "翌営業日の騰落率", sgn(ys[i], 2) + "%"]]);
+  };
+  hit.addEventListener("pointermove", near);
+  hit.addEventListener("pointerdown", near);
+  hit.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { p.tip.hidden = true; ring.setAttribute("visibility", "hidden"); } });
+  p.onLeave = () => ring.setAttribute("visibility", "hidden");
+  const total = xs.filter(ok).length;
+  $("#note-scatter").textContent = `1点が1営業日（${total.toLocaleString("ja-JP")}日）。黒の実線は乖離の区分ごとの平均騰落率、破線は回帰直線。` +
+    (sl && ok(sl.b) ? `回帰の傾きは ${fx(sl.b, 3)}（p = ${pval(sl.p)}、Newey–West 標準誤差）で、マイナスなら乖離と逆の方向（理論株価の方向）に動く傾向を示します。` : "") +
+    (hidden ? `外れ値 ${hidden} 点は表示範囲外のため描いていません（集計には含みます）。` : "");
+}
+
+function drawPaths(p) {
+  const r = S.d.reversion, P = r.paths, hs = P.h;
+  const W = p.w, H = W < 520 ? 230 : 260;
+  const m = { l: 48, r: W >= 420 ? 62 : 12, t: 12, b: 34 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const svg = setSvg(p, H, "乖離が大きかった日から1〜20営業日後までの平均累積騰落率");
+  const all = [0, ...P.below, ...P.above, ...P.all].filter(ok);
+  const { Y } = yAxis(svg, m, iw, ih, Math.min(...all), Math.max(...all), (v, st) => sgn(v, decimals(st)) + "%");
+  const { X } = xAxis(svg, m, iw, ih, H, 0, hs[hs.length - 1], v => String(v), iw);
+  s("text", { x: m.l + iw, y: m.t + ih + 30, "text-anchor": "end", class: "reflab" }, svg).textContent = "営業日後";
+  s("line", { x1: m.l, x2: m.l + iw, y1: Y(0), y2: Y(0), class: "zero" }, svg);
+  const lines = [["below", "lo", null, "割安"], ["above", "hi", null, "割高"], ["all", "muted", "4 3", "全日"]];
+  const labs = [];
+  for (const [k, c, dash, lab] of lines) {
+    const v = [0, ...P[k]], xx = [0, ...hs];
+    let d = "", pen = false;
+    v.forEach((y, i) => { if (!ok(y)) { pen = false; return; } d += (pen ? "L" : "M") + X(xx[i]).toFixed(1) + "," + Y(y).toFixed(1); pen = true; });
+    s("path", { d, class: `line s-${c}`, "stroke-width": c === "muted" ? 1.6 : 2, "stroke-dasharray": dash }, svg);
+    const last = v[v.length - 1];
+    if (ok(last)) labs.push({ y: Y(last), t: lab, c });
+  }
+  if (W >= 420) {
+    labs.sort((a, b) => a.y - b.y);
+    for (let k = 1; k < labs.length; k++) if (labs[k].y - labs[k - 1].y < 13) labs[k].y = labs[k - 1].y + 13;
+    for (const l of labs) s("text", { x: m.l + iw + 8, y: l.y + 3.5, class: "reflab" }, svg).textContent = l.t;
+  }
+  const cur = s("line", { class: "cursor", y1: m.t, y2: m.t + ih, visibility: "hidden" }, svg);
+  const dots = s("g", {}, svg);
+  const show = j => {
+    p.cur = j;
+    const x = X(hs[j]);
+    cur.setAttribute("x1", x); cur.setAttribute("x2", x); cur.setAttribute("visibility", "visible");
+    dots.textContent = "";
+    const rows = [];
+    for (const [k, c, , lab] of lines) {
+      const v = P[k][j];
+      if (!ok(v)) continue;
+      s("circle", { cx: x, cy: Y(v), r: 3.2, class: `dot ${c === "muted" ? "f-ink" : "f-" + c}` }, dots);
+      const tw = k === "all" ? "" : `（理論株価の方向 ${pc(P[k + "_toward"][j])}）`;
+      rows.push([c, lab === "全日" ? "全日の平均" : `大きく${lab}`, sgn(v, 2) + "%" + tw]);
+    }
+    tipAt(p, x, rows, `${hs[j]}営業日後までの平均騰落率`);
+  };
+  const hit = s("rect", { x: m.l, y: m.t, width: iw, height: ih, fill: "transparent" }, svg);
+  const at = e => {
+    const rc = svg.getBoundingClientRect(), px = (e.clientX - rc.left) * (p.W / rc.width);
+    let j = 0, bd = Infinity;
+    hs.forEach((hh, i) => { const dd = Math.abs(X(hh) - px); if (dd < bd) { bd = dd; j = i; } });
+    show(j);
+  };
+  hit.addEventListener("pointermove", at);
+  hit.addEventListener("pointerdown", at);
+  hit.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { p.tip.hidden = true; cur.setAttribute("visibility", "hidden"); dots.textContent = ""; } });
+  p.onLeave = () => { cur.setAttribute("visibility", "hidden"); dots.textContent = ""; };
+  p.onKey = e => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const base = p.cur == null ? 0 : p.cur;
+    show(Math.min(hs.length - 1, Math.max(0, base + (e.key === "ArrowLeft" ? -1 : 1))));
+  };
+}
+
+function renderReversion() {
+  const d = S.d, r = d.reversion;
+  $("#rev-empty").hidden = !!r;
+  $("#rev-body").hidden = !r;
+  if (!r) { $("#lead-rev").textContent = ""; return; }
+  const top = r.edges_pct[r.edges_pct.length - 1];
+  $("#lead-rev").textContent = `${modelName(r.model)}を日次データで推定し直し、最初の ${r.min_train} 営業日で推定、以後 ${r.refit_every} 営業日ごとにその時点までのデータだけで再推定した理論株価を使っています（先読みなし）。` +
+    `判定は株価そのものの動き（翌営業日の終値が上がったか下がったか）で、理論株価の側の変化による乖離の縮小は含みません。対象 ${r.range[0]}〜${r.range[1]}、${r.n.toLocaleString("ja-JP")}日。`;
+
+  const sl = (r.slopes || []).find(z => z.h === 1), sl20 = (r.slopes || []).find(z => z.h === 20);
+  const bigLo = r.bins.find(b => b.side === "below" && b.level === 5), bigHi = r.bins.find(b => b.side === "above" && b.level === 5);
+  const sigShare = ok(r.binom_p) && r.binom_p < 0.05 && r.toward > 0.5;
+  const sigSlope = sl && ok(sl.p) && sl.p < 0.05 && sl.b < 0;
+  const v = $("#rev-verdict");
+  v.textContent = "";
+  v.append(h("b", { text: "結果: " }),
+    `翌営業日に株価が理論株価の方向へ動いた割合は全体で ${pc(r.toward)}（95%区間 ${pc(r.toward_ci[0])}〜${pc(r.toward_ci[1])}、50%との差の検定 p = ${pval(r.binom_p)}）。` +
+    (bigLo && bigHi ? `乖離が最も大きい区分では、割安（${binRange(bigLo)}）のあと上昇 ${pc(bigLo.toward)}、割高（${binRange(bigHi)}）のあと下落 ${pc(bigHi.toward)}。` : "") +
+    (sigShare && sigSlope ? "翌営業日に理論株価の方向へ動く傾向が統計的に確認できます。"
+      : sigShare || sigSlope ? "一部の指標では理論株価の方向へ動く傾向が見られますが、方向の割合と動きの大きさの両方では確認できていません。"
+      : "翌営業日に理論株価の方向へ動く傾向は統計的に確認できません（50%との差は偶然の範囲内です）。") +
+    (sl20 && ok(sl20.b) ? `20営業日先までの累積では回帰の傾き ${fx(sl20.b, 3)}（p = ${pval(sl20.p)}）。` : ""));
+
+  keys("keys-bins", [["lo", "dot", "割安のあと上昇した割合"], ["hi", "dot", "割高のあと下落した割合"], ["muted", "dash", "全期間の上昇日・下落日の割合"]]);
+  plot("chart-rev-bins", drawBins);
+  $("#note-bins").textContent = `乖離の大きさ（絶対値）を5段階に分け、割安側と割高側それぞれで集計しています（区切り ${r.edges_pct.map(e => fx(e, 1) + "%").join("・")}）。` +
+    `縦線は95%区間（Wilson）。横軸の値は各区分の乖離率の平均です。終値が変わらなかった日は割合の計算から除いています。` +
+    (ok(r.last.dev_pct) ? `「直近」は ${r.last.date} の乖離（${sgn(r.last.dev_pct)}%）が入る区分です。` : "");
+  fillTable($("#tbl-bins"), ["区分", "乖離率の範囲", "日数", "理論株価の方向", "95%区間", "上昇した割合", "平均騰落率"],
+    r.bins.map(b => [binName(b), binRange(b), String(b.n), pc(b.toward), `${pc(b.toward_lo)}〜${pc(b.toward_hi)}`, pc(b.up), sgn(b.ret_mean, 2) + "%"]));
+
+  keys("keys-scatter", [["lo", "dot", "割安の日"], ["hi", "dot", "割高の日"], ["ink", "line", "区分ごとの平均"], ["ink", "dash", "回帰直線"]]);
+  plot("chart-rev-scatter", drawScatter);
+
+  const t = r.table;
+  const row = (lab, up, down, flat) => {
+    const n = up + down;
+    return [lab, up.toLocaleString("ja-JP"), down.toLocaleString("ja-JP"), String(flat), n ? pc(up / n) : "–"];
+  };
+  fillTable($("#tbl-2x2"), ["当日", "翌日上昇", "翌日下落", "横ばい", "上昇の割合"], [
+    row("割安（株価 < 理論株価）", t.below_up, t.below_down, t.below_flat),
+    row("割高（株価 > 理論株価）", t.above_up, t.above_down, t.above_flat),
+  ]);
+  $("#note-2x2").textContent = `理論株価の方向へ修正するなら、割安の行の上昇の割合が割高の行より高くなります。行と列が独立という帰無仮説のカイ二乗検定 p = ${pval(r.chi2_p)}。`;
+
+  keys("keys-paths", [["lo", "line", `大きく割安（乖離 ${sgn(-top)}% 以下）`], ["hi", "line", `大きく割高（乖離 ${sgn(top)}% 以上）`], ["muted", "dash", "全日の平均"]]);
+  plot("chart-rev-paths", drawPaths);
+  fillTable($("#tbl-slopes"), ["期間", "回帰の傾き", "標準誤差", "p 値", "日数"],
+    (r.slopes || []).map(z => [`${z.h}営業日後まで`, fx(z.b, 3), fx(z.se, 3), pval(z.p), String(z.n)]));
+  $("#note-paths").textContent = "乖離の大きさが最大の区分（割安側・割高側の上位20%）に入った日を起点に、その後の終値の累積騰落率を平均しています。理論株価の方向へ修正するなら、割安の線は全日の平均より上、割高の線は下に離れていきます。" +
+    "回帰の傾きは、累積騰落率（対数）を当日の乖離（対数）で回帰したもので、マイナスなら理論株価の方向への修正を示します。期間が重なる標本のため Newey–West 標準誤差を使っています。";
+
+  const rt = r.rolling.date.map(parseDay);
+  chart("chart-rev-roll").set({
+    x: rt, series: [{ id: "share", label: "理論株価の方向へ動いた割合", values: r.rolling.share, color: "price" }], bands: [],
+    refY: [0.5], yInclude: [0.4, 0.6], height: 190,
+    yFmt: v => (100 * v).toFixed(0) + "%", tipFmt: v => pc(v),
+    tipExtra: i => [["対象日数", String(r.rolling.n[i])]],
+    aria: "翌営業日に理論株価の方向へ動いた割合の1年移動平均",
+  });
 }
 
 // ------------------------------------------------------------------ valuation
