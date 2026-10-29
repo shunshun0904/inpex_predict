@@ -1,0 +1,32 @@
+2026-10-29 11:49:07,604 INFO J-Quants: 株価を取得しています (code=1605)
+2026-10-29 11:49:08,168 WARNING 契約プランの取得可能期間 2016-10-29〜2026-10-29 に合わせて再取得します
+2026-10-29 11:49:09,864 INFO J-Quants: 財務情報サマリーを取得しています
+2026-10-29 11:49:10,128 INFO 原油 (brent) とドル円を取得しています
+2026-10-29 11:49:10,128 INFO GitHub Actions 上では FRED の CSV 配布（応答しないことが多い）を使いません
+2026-10-29 11:49:10,341 INFO 原油: EIA RBRTEd.xls から取得しました (9117 件, 最終日 2026-10-27)
+2026-10-29 11:49:11,983 INFO ドル円: ECB euro reference rates (JPY/EUR ÷ USD/EUR) から取得しました (4820 件, 最終日 2026-10-28)
+株価: 2441 日 (2016-10-31〜2026-10-29)
+財務情報サマリー: 50 件
+原油: 1987-05-20〜2026-10-27, ドル円: 2008-01-02〜2026-10-28
+保存先: /home/runner/work/inpex_predict/inpex_predict/data
+2026-10-29 11:49:14,294 INFO Failed to extract font properties from /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf: Non-scalable fonts are not supported
+2026-10-29 11:49:14,351 INFO generated new fontManager
+2026-10-29 11:49:14,584 INFO データ: 2016-11-18〜2026-10-29, 519 期間 (W)
+2026-10-29 11:49:14,613 INFO バックテスト: none-tvp
+2026-10-29 11:49:26,150 INFO バックテスト: none-static
+2026-10-29 11:49:32,491 INFO バックテスト: none-tvp-constlevel
+2026-10-29 11:49:43,795 INFO バックテスト: none-static-constlevel
+2026-10-29 11:49:48,704 INFO バックテスト: bps-tvp
+2026-10-29 11:50:02,455 INFO バックテスト: bps-static
+2026-10-29 11:50:09,532 INFO バックテスト: bps-tvp-constlevel
+2026-10-29 11:50:20,184 INFO バックテスト: bps-static-constlevel
+2026-10-29 11:50:24,653 INFO バックテスト: eps-tvp
+2026-10-29 11:50:33,927 INFO バックテスト: eps-static
+2026-10-29 11:50:41,540 INFO バックテスト: eps-tvp-constlevel
+2026-10-29 11:50:54,985 INFO バックテスト: eps-static-constlevel
+2026-10-29 11:51:14,445 WARNING 乖離が平均回帰しないため理論株価を識別できないモデルを選択から除外: none-tvp-constlevel, none-static-constlevel, eps-tvp-constlevel, eps-static-constlevel
+2026-10-29 11:51:14,447 INFO 選択モデル: none-tvp (nowcast_lps)
+2026-10-29 11:51:16,444 INFO 日次の乖離修正の検証: none-tvp, 2427 日 (学習 500 日, 63 日ごとに再推定)
+選択モデル: none-tvp
+2026-10-29 株価 4,056 円 / 理論株価 4,041 円 (90%区間 3,951〜4,134) / 乖離 +0.4%
+レポート: reports/latest/report.md
